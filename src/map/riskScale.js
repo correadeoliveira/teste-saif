@@ -1,3 +1,5 @@
+import { riskCuts } from '../../shared/web/risk.js';
+
 // ═══════════════════════════════════════════════════
 // SAIFEN — Escala de risco do heatmap
 //
@@ -31,16 +33,6 @@ const alphaFor = (t) => {
   return Math.min(0.86, 0.90 * s);  // teto abaixo de 1 para não estourar
 };
 
-/** Quantil por interpolação linear sobre um array já ordenado. */
-function quantile(sorted, f) {
-  if (!sorted.length) return 0;
-  const pos = (sorted.length - 1) * f;
-  const lo = Math.floor(pos);
-  const hi = Math.ceil(pos);
-  if (lo === hi) return sorted[lo];
-  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
-}
-
 /**
  * Calcula cortes e paleta a partir dos pontos de uma fatia.
  *
@@ -53,29 +45,8 @@ function quantile(sorted, f) {
  * @returns {{cuts:object, gradient:object, bands:Array, stats:object}|null}
  */
 export function computeRiskScale(points, intensityMax = 1) {
-  if (!Array.isArray(points) || points.length === 0) return null;
-
-  const weights = [];
-  for (const p of points) {
-    const w = p[2];
-    if (typeof w === "number" && Number.isFinite(w)) weights.push(w);
-  }
-  if (weights.length === 0) return null;
-
-  weights.sort((a, b) => a - b);
-  const n = weights.length;
-
-  const cuts = {
-    p50: quantile(weights, 0.50),
-    p70: quantile(weights, 0.70),
-    p80: quantile(weights, 0.80),
-    p90: quantile(weights, 0.90),
-    p95: quantile(weights, 0.95),
-    p97: quantile(weights, 0.97),
-    p99: quantile(weights, 0.99),
-    min: weights[0],
-    max: weights[n - 1],
-  };
+  const cuts = riskCuts(points);
+  if (!cuts) return null;
 
   // Gradiente do leaflet.heat. As chaves são posições 0..1 e, como os pesos
   // já vêm normalizados e `max` é 1, a posição equivale ao próprio peso. Os
@@ -116,7 +87,7 @@ export function computeRiskScale(points, intensityMax = 1) {
     gradient,
     bands,
     stats: {
-      count: n,
+      count: points.length,
       min: cuts.min,
       max: cuts.max,
       p50: cuts.p50,

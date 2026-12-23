@@ -3,9 +3,13 @@ import {
   Shield, AlertTriangle, MapPin, Filter,
   X, Bus, Activity, Clock, Users, BarChart3,
   Cross, Pill, ShoppingCart, Lightbulb,
-  TrendingUp, Eye, Navigation, Route, Footprints
+  Eye, Navigation, Route, Footprints
 } from "lucide-react";
 import Questionnaire from "./components/Questionnaire";
+import { RealMap } from "./components/RealMap";
+import { SP_CENTER, safePoints as examplePoints } from "../data/MockData.js";
+import { heatmapLoader } from "../data/HeatmapLoader.js";
+import { parsePoint } from "../map/points.js";
 
 // ── PHOSPHOR AMBER PALETTE ──────────────────────────────────────────────────
 const G = {
@@ -23,28 +27,6 @@ const G = {
   scanline:"rgba(0,0,0,0.08)",
 };
 
-// ── MOCK DATA ───────────────────────────────────────────────────────────────
-
-interface CrimePoint { x: number; y: number; type: string; intensity: number; }
-interface SafePoint  { x: number; y: number; kind: "farm" | "del" | "hosp" | "merc"; label: string; }
-
-const CRIME_POINTS: CrimePoint[] = [
-  { x: 30,  y: 25,  type: "roubo",     intensity: 0.92 },
-  { x: 55,  y: 18,  type: "furto",     intensity: 0.65 },
-  { x: 70,  y: 35,  type: "assalto",   intensity: 0.88 },
-  { x: 42,  y: 52,  type: "violência", intensity: 0.74 },
-  { x: 20,  y: 60,  type: "furto",     intensity: 0.50 },
-  { x: 80,  y: 55,  type: "tráfico",   intensity: 0.80 },
-  { x: 60,  y: 70,  type: "roubo",     intensity: 0.60 },
-  { x: 15,  y: 38,  type: "assalto",   intensity: 0.70 },
-  { x: 88,  y: 25,  type: "violência", intensity: 0.55 },
-  { x: 50,  y: 82,  type: "tráfico",   intensity: 0.68 },
-  { x: 35,  y: 72,  type: "roubo",     intensity: 0.45 },
-  { x: 75,  y: 80,  type: "furto",     intensity: 0.38 },
-];
-
-import { SP_CENTER, safePoints as realSafePoints } from '../data/MockData.js';
-
 // Distance calculation
 function getDistance(lat1: number, lon1: number, lat2: number, lon2: number) {
   const R = 6371; // km
@@ -54,24 +36,9 @@ function getDistance(lat1: number, lon1: number, lat2: number, lon2: number) {
     Math.sin(dLat/2) * Math.sin(dLat/2) +
     Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
     Math.sin(dLon/2) * Math.sin(dLon/2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  const c = 2 * Math.asin(Math.min(1, Math.sqrt(a)));
   return R * c;
 }
-
-const METRO_POINTS = [
-  { x: 40, y: 30, label: "SÉ" },
-  { x: 62, y: 45, label: "ANHANGABAÚ" },
-  { x: 25, y: 50, label: "LIBERDADE" },
-  { x: 72, y: 68, label: "CONSOLAÇÃO" },
-];
-
-const LIT_ZONES = [
-  { cx: 40, cy: 30, r: 18, level: "alto"  },
-  { cx: 70, cy: 20, r: 14, level: "alto"  },
-  { cx: 20, cy: 60, r: 16, level: "baixo" },
-  { cx: 80, cy: 75, r: 12, level: "médio" },
-  { cx: 50, cy: 55, r: 20, level: "médio" },
-];
 
 const CRIME_TYPES = [
   { id: "furto", label: "furto" },
@@ -91,7 +58,10 @@ const FILTER_STORAGE_KEY = "saifen.map.filters.v1";
 function savedFilters(key: "types" | "times" | "groups", allowed: string[], defaults: string[]) {
   try {
     const saved = JSON.parse(localStorage.getItem(FILTER_STORAGE_KEY) ?? "null")?.[key];
-    if (Array.isArray(saved)) return new Set<string>(saved.filter((value) => allowed.includes(value)));
+    if (Array.isArray(saved)) {
+      const valid = saved.filter((value) => allowed.includes(value));
+      if (valid.length) return new Set<string>(valid);
+    }
   } catch { /* Storage is optional. */ }
   return new Set(defaults);
 }
@@ -122,18 +92,6 @@ function useBottomNavSpace(extra = 16) {
     return () => { ro.disconnect(); window.removeEventListener("resize", measure); };
   }, [extra]);
   return space;
-}
-
-// ── UTIL: live ticker ────────────────────────────────────────────────────────
-function useTick(ms = 2200) {
-  const [t, setT] = useState(0);
-  useEffect(() => { const id = setInterval(() => setT(n => n + 1), ms); return () => clearInterval(id); }, [ms]);
-  return t;
-}
-function useLive(base: number, v: number) {
-  const [val, setVal] = useState(base);
-  useEffect(() => { const id = setInterval(() => setVal(+(base + (Math.random() - 0.5) * v * 2).toFixed(1)), 1900); return () => clearInterval(id); }, []);
-  return val;
 }
 
 // ── COMPONENT: Scanline overlay ──────────────────────────────────────────────
@@ -199,216 +157,6 @@ function Chip({
   );
 }
 
-// ── COMPONENT: Map SVG ──────────────────────────────────────────────────────
-const VW = 400; const VH = 560;
-
-function MapSVG({
-  activeTypes, activeLayer, activeGroups,
-}: {
-  activeTypes: Set<string>;
-  activeLayer: string;
-  activeGroups: Set<string>;
-}) {
-  const tick = useTick(3000);
-
-  // Grid lines
-  const gridH = Array.from({ length: 14 }, (_, i) => (i + 1) * (VH / 15));
-  const gridV = Array.from({ length: 10 }, (_, i) => (i + 1) * (VW / 11));
-
-  // Visible crime points
-  const visible = CRIME_POINTS.filter(p => activeTypes.has(p.type));
-
-  const safeColor = (k: string) =>
-    k === "del" ? G.bright : k === "hosp" ? "#0099ff" : k === "farm" ? G.mid : G.warn;
-
-  const litColor = (l: string) =>
-    l === "alto" ? "rgba(255,220,50,0.15)" : l === "médio" ? "rgba(255,180,0,0.08)" : "rgba(0,0,0,0.3)";
-
-  const pct = (v: number, max: number) => (v / 100) * max;
-
-  return (
-    <svg
-      viewBox={`0 0 ${VW} ${VH}`}
-      preserveAspectRatio="xMidYMid slice"
-      className="absolute inset-0 size-full"
-    >
-      <defs>
-        {/* base bg gradient */}
-        <linearGradient id="mapbg" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#000c01" />
-          <stop offset="100%" stopColor="#000700" />
-        </linearGradient>
-
-        {/* heatmap radial gradients per crime point */}
-        {CRIME_POINTS.map((p, i) => (
-          <radialGradient key={i} id={`cg${i}`} cx="50%" cy="50%" r="50%">
-            <stop offset="0%"   stopColor={G.danger} stopOpacity={p.intensity * 0.7} />
-            <stop offset="40%"  stopColor={G.danger} stopOpacity={p.intensity * 0.3} />
-            <stop offset="80%"  stopColor="#ff6600"  stopOpacity={p.intensity * 0.08} />
-            <stop offset="100%" stopColor={G.danger}  stopOpacity={0} />
-          </radialGradient>
-        ))}
-
-        {/* scanline */}
-        <pattern id="scan" x="0" y="0" width="1" height="3" patternUnits="userSpaceOnUse">
-          <rect x="0" y="0" width="1" height="1" fill="rgba(0,0,0,0.07)" />
-        </pattern>
-
-        {/* vignette */}
-        <radialGradient id="vig" cx="50%" cy="50%" r="65%">
-          <stop offset="55%" stopColor="transparent" />
-          <stop offset="100%" stopColor="rgba(0,0,0,0.7)" />
-        </radialGradient>
-
-        {/* CRT glow filter */}
-        <filter id="phosphor">
-          <feGaussianBlur stdDeviation="1.5" result="b" />
-          <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
-        </filter>
-        <filter id="glow2">
-          <feGaussianBlur stdDeviation="4" result="b" />
-          <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
-        </filter>
-      </defs>
-
-      {/* base */}
-      <rect width={VW} height={VH} fill="url(#mapbg)" />
-
-      {/* ── ILLUMINATION LAYER ── */}
-      {activeLayer === "luz" && LIT_ZONES.map((z, i) => (
-        <circle
-          key={i}
-          cx={pct(z.cx, VW)} cy={pct(z.cy, VH)}
-          r={pct(z.r, VW)}
-          fill={litColor(z.level)}
-        />
-      ))}
-
-      {/* street grid */}
-      {gridH.map((y, i) => (
-        <line key={`h${i}`} x1={0} y1={y} x2={VW} y2={y}
-          stroke={G.faint} strokeWidth={i % 3 === 0 ? 0.8 : 0.4} strokeOpacity={0.7} />
-      ))}
-      {gridV.map((x, i) => (
-        <line key={`v${i}`} x1={x} y1={0} x2={x} y2={VH}
-          stroke={G.faint} strokeWidth={i % 2 === 0 ? 0.8 : 0.4} strokeOpacity={0.7} />
-      ))}
-
-      {/* city blocks */}
-      {[
-        [36, 0, 52, 34], [100, 0, 64, 34], [180, 0, 56, 34], [248, 0, 70, 34], [334, 0, 60, 34],
-        [36, 50, 52, 52], [100, 50, 64, 52], [180, 50, 56, 52], [248, 50, 70, 52], [334, 50, 60, 52],
-        [36, 120, 52, 48], [100, 120, 64, 48], [180, 120, 56, 48], [248, 120, 70, 48], [334, 120, 60, 48],
-        [36, 185, 52, 60], [100, 185, 64, 60], [180, 185, 56, 60], [248, 185, 70, 60], [334, 185, 60, 60],
-        [36, 265, 52, 48], [100, 265, 64, 48], [180, 265, 56, 48], [248, 265, 70, 48], [334, 265, 60, 48],
-        [36, 332, 52, 52], [100, 332, 64, 52], [180, 332, 56, 52], [248, 332, 70, 52], [334, 332, 60, 52],
-        [36, 402, 52, 46], [100, 402, 64, 46], [180, 402, 56, 46], [248, 402, 70, 46], [334, 402, 60, 46],
-        [36, 460, 52, 50], [100, 460, 64, 50], [180, 460, 56, 50], [248, 460, 70, 50], [334, 460, 60, 50],
-      ].map(([x, y, w, h], i) => (
-        <rect key={i} x={x} y={y} width={w} height={h}
-          fill="#010e02" stroke={G.faint} strokeWidth={0.3} strokeOpacity={0.5} rx={1} />
-      ))}
-
-      {/* diagonal avenues */}
-      <path d="M 0 120 L 400 80"  stroke={G.faint} strokeWidth={1.2} fill="none" strokeOpacity={0.4} />
-      <path d="M 60 560 L 400 300" stroke={G.faint} strokeWidth={1}   fill="none" strokeOpacity={0.35} />
-      <path d="M 0 280 L 320 560" stroke={G.faint} strokeWidth={0.8} fill="none" strokeOpacity={0.3} />
-
-      {/* ── HEATMAP LAYER ── */}
-      {activeLayer === "heat" && CRIME_POINTS.map((p, i) => (
-        <ellipse
-          key={i}
-          cx={pct(p.x, VW)} cy={pct(p.y, VH)}
-          rx={pct(12, VW) * p.intensity + 20} ry={pct(8, VH) * p.intensity + 14}
-          fill={`url(#cg${i})`}
-          style={{ opacity: activeTypes.has(p.type) ? 1 : 0, transition: "opacity 0.4s" }}
-        />
-      ))}
-
-      {/* ── CRIME MARKERS (non-heat layers) ── */}
-      {activeLayer !== "heat" && visible.map((p, i) => (
-        <g key={i} filter="url(#phosphor)">
-          <circle cx={pct(p.x, VW)} cy={pct(p.y, VH)} r={4}
-            fill={G.danger} opacity={0.85} />
-          <circle cx={pct(p.x, VW)} cy={pct(p.y, VH)} r={7}
-            fill="none" stroke={G.danger} strokeWidth={0.8} opacity={0.4} />
-          <circle cx={pct(p.x, VW)} cy={pct(p.y, VH)} r={10 + (tick % 3) * 2}
-            fill="none" stroke={G.danger} strokeWidth={0.4}
-            opacity={Math.max(0, 0.3 - (tick % 3) * 0.1)} />
-        </g>
-      ))}
-
-      {/* ── SAFE POINTS LAYER ── */}
-      {activeLayer === "safe" && SAFE_POINTS.map((sp, i) => {
-        const cx = pct(sp.x, VW); const cy = pct(sp.y, VH);
-        const c = safeColor(sp.kind);
-        return (
-          <g key={i} filter="url(#phosphor)">
-            {/* crosshair */}
-            <line x1={cx - 9} y1={cy} x2={cx + 9} y2={cy} stroke={c} strokeWidth={1} opacity={0.9} />
-            <line x1={cx} y1={cy - 9} x2={cx} y2={cy + 9} stroke={c} strokeWidth={1} opacity={0.9} />
-            <circle cx={cx} cy={cy} r={5} fill={`${c}22`} stroke={c} strokeWidth={1} />
-            <circle cx={cx} cy={cy} r={12} fill="none" stroke={c} strokeWidth={0.5} opacity={0.4} />
-            <text x={cx + 14} y={cy + 4} fill={c} fontSize={6}
-              fontFamily="JetBrains Mono, monospace" opacity={0.8}>{sp.label}</text>
-          </g>
-        );
-      })}
-
-      {/* ── TRANSPORT LAYER ── */}
-      {activeLayer === "bus" && METRO_POINTS.map((m, i) => {
-        const cx = pct(m.x, VW); const cy = pct(m.y, VH);
-        return (
-          <g key={i} filter="url(#phosphor)">
-            <circle cx={cx} cy={cy} r={8} fill={`${G.blue}22`} stroke={G.blue} strokeWidth={1.2} />
-            <circle cx={cx} cy={cy} r={14} fill="none" stroke={G.blue} strokeWidth={0.5} opacity={0.4}
-              strokeDasharray="3 2" />
-            <text x={cx} y={cy + 3} fill={G.blue} fontSize={6}
-              fontFamily="JetBrains Mono, monospace" textAnchor="middle">M</text>
-            <text x={cx + 16} y={cy + 4} fill={G.blue} fontSize={6}
-              fontFamily="JetBrains Mono, monospace">{m.label}</text>
-          </g>
-        );
-      })}
-
-      {/* ── RADAR RINGS (always visible) ── */}
-      {[40, 80, 130].map((r, i) => (
-        <circle key={i} cx={VW * 0.5} cy={VH * 0.42}
-          r={r} fill="none" stroke={G.faint} strokeWidth={0.5}
-          strokeDasharray="3 4" opacity={0.5} />
-      ))}
-      {/* crosshair center */}
-      <line x1={VW * 0.5 - 16} y1={VH * 0.42} x2={VW * 0.5 + 16} y2={VH * 0.42}
-        stroke={G.dim} strokeWidth={0.6} opacity={0.5} />
-      <line x1={VW * 0.5} y1={VH * 0.42 - 16} x2={VW * 0.5} y2={VH * 0.42 + 16}
-        stroke={G.dim} strokeWidth={0.6} opacity={0.5} />
-
-      {/* current location pulse */}
-      <g filter="url(#glow2)">
-        <circle cx={VW * 0.5} cy={VH * 0.42} r={5} fill={G.bright} opacity={0.95} />
-        <circle cx={VW * 0.5} cy={VH * 0.42} r={9 + (tick % 4) * 3}
-          fill="none" stroke={G.bright} strokeWidth={0.8}
-          opacity={Math.max(0, 0.5 - (tick % 4) * 0.12)} />
-      </g>
-
-      {/* coordinate readout */}
-      <text x={6} y={VH - 6} fill={G.dim} fontSize={7}
-        fontFamily="JetBrains Mono, monospace">
-        {"-23.5505°S  -46.6333°W"}
-      </text>
-      <text x={VW - 6} y={VH - 6} fill={G.dim} fontSize={7}
-        fontFamily="JetBrains Mono, monospace" textAnchor="end">
-        {"ZONA: SÉ • NVL 4"}
-      </text>
-
-      {/* scanline overlay */}
-      <rect width={VW} height={VH} fill="url(#scan)" />
-      {/* vignette */}
-      <rect width={VW} height={VH} fill="url(#vig)" />
-    </svg>
-  );
-}
-
 // ── COMPONENT: Risk bar ──────────────────────────────────────────────────────
 function RiskBar({ label, pct: p, color }: { label: string; pct: number; color: string }) {
   return (
@@ -440,6 +188,7 @@ const QUICK = [
 function QuickBar({
   active, onChange,
 }: { active: Set<string>; onChange: (v: string) => void }) {
+  const examples = ["safe", "luz", "bus"].some((layer) => active.has(layer));
   const flow = active.has("flow");
   const routes = active.has("routes");
 
@@ -456,9 +205,9 @@ function QuickBar({
         boxShadow: `0 0 20px rgba(255,203,0,0.08)`,
       }}
     >
-      {(flow || routes) && (
+      {(flow || routes || examples) && (
         <span className="absolute right-0 bottom-full mb-2 border px-2 py-1 text-[10px]" style={{ color: G.mid, background: G.bg, borderColor: G.border }}>
-          {flow && routes ? "Fluxo e rotas simulados" : flow ? "Fluxo simulado" : "Rotas simuladas"}
+          {examples ? "Camadas auxiliares simuladas" : flow && routes ? "Fluxo e rotas simulados" : flow ? "Fluxo simulado" : "Rotas simuladas"}
         </span>
       )}
       {QUICK.map(q => {
@@ -558,13 +307,54 @@ function SafePointsView({
   bottomSpace
 }: any) {
   const [newPointName, setNewPointName] = useState("");
-  const [newPointType, setNewPointType] = useState("del");
+  const [newPointType, setNewPointType] = useState("delegacia");
   const [newPointLat, setNewPointLat] = useState(SP_CENTER[0].toString());
   const [newPointLng, setNewPointLng] = useState(SP_CENTER[1].toString());
 
   const [newRiskName, setNewRiskName] = useState("");
   const [newRiskLat, setNewRiskLat] = useState(SP_CENTER[0].toString());
   const [newRiskLng, setNewRiskLng] = useState(SP_CENTER[1].toString());
+
+  const [origin, setOrigin] = useState<number[] | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState(false);
+  const [pointStatus, setPointStatus] = useState("");
+  const [riskStatus, setRiskStatus] = useState("");
+  const locate = () => {
+    setLocating(true);
+    const unavailable = () => { setOrigin(null); setLocationError(true); setLocating(false); };
+    if (!navigator.geolocation) return unavailable();
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      setOrigin([coords.latitude, coords.longitude]);
+      setLocationError(false);
+      setLocating(false);
+    }, unavailable, { maximumAge: 0, timeout: 10000 });
+  };
+  const sorted = useMemo(() => {
+    const [lat, lng] = origin ?? SP_CENTER;
+    return safePointsList.map((point: { lat: number; lng: number }) => ({
+      ...point, distance: getDistance(lat, lng, point.lat, point.lng)
+    })).sort((a: { distance: number }, b: { distance: number }) => a.distance - b.distance);
+  }, [origin, safePointsList]);
+
+  const savePoint = (risk: boolean) => {
+    const setStatus = risk ? setRiskStatus : setPointStatus;
+    const point = risk ? parsePoint(newRiskName, newRiskLat, newRiskLng)
+      : parsePoint(newPointName, newPointLat, newPointLng);
+    if (!point) return setStatus("Informe nome e coordenadas válidas (lat ±90, lng ±180).");
+    if (!risk && safePointsList.some((sp: { name: string }) =>
+        sp.name.toLocaleLowerCase("pt-BR") === point.name.toLocaleLowerCase("pt-BR"))) {
+      return setStatus("Já existe um ponto com esse nome.");
+    }
+    if (risk) {
+      addCustomRiskArea(point);
+      setNewRiskName("");
+    } else {
+      addCustomSafePoint({ ...point, type: newPointType });
+      setNewPointName("");
+    }
+    setStatus("Adicionado nesta sessão.");
+  };
 
   const kindIcon = (k: string) => {
     if (k === "del" || k === "delegacia")  return <Shield size={13} style={{ color: G.bright }} />;
@@ -591,20 +381,26 @@ function SafePointsView({
         <div className="flex items-center gap-2">
           <Shield size={12} style={{ color: G.bright, filter: `drop-shadow(0 0 4px ${G.bright})` }} />
           <span className="text-xs tracking-widest" style={{ color: G.bright, fontFamily: "'JetBrains Mono',monospace", textShadow: "0 0 8px rgba(255,203,0,0.4)" }}>
-            PONTOS SEGUROS 24H
+            PONTOS DE APOIO
           </span>
         </div>
         <div className="text-xs mt-1" style={{ color: G.dim, fontFamily: "'JetBrains Mono',monospace" }}>
-          {safePointsList.length} LOCAIS ATIVOS
+          {safePointsList.length - blockedSafePoints.size} LOCAIS ATIVOS · EXEMPLOS E PONTOS LOCAIS
+        </div>
+        <div className="flex items-center justify-between gap-2 text-[10px]" style={{ color: G.mid }}>
+          <span role="status">{locationError ? "GPS indisponível · " : ""}Distâncias {origin ? "da última posição" : "do centro de SP"}</span>
+          <button className="min-h-[44px] shrink-0 underline" onClick={locate} disabled={locating}>
+            {locating ? "Localizando…" : origin ? "Atualizar posição" : "Usar localização"}
+          </button>
         </div>
       </div>
 
       <div className="flex flex-col divide-y" style={{ divideColor: G.border }}>
-        {safePointsList.map((sp: any, i: number) => {
+        {sorted.map((sp: any) => {
           const isBlocked = blockedSafePoints.has(sp.name);
           return (
             <div
-              key={i}
+              key={sp.name}
               className={`flex items-center gap-3 px-4 py-3 transition-colors ${isBlocked ? 'opacity-40' : ''}`}
               style={{ fontFamily: "'JetBrains Mono',monospace" }}
             >
@@ -619,7 +415,7 @@ function SafePointsView({
                   {sp.name}
                 </div>
                 <div className="text-xs mt-0.5" style={{ color: G.dim }}>
-                  {kindLabel(sp.type)} · {sp.distance.toFixed(2)}KM
+                  {kindLabel(sp.type)} · {sp.distance.toFixed(2)} KM · {sp.open24h ? "24H · DEMO" : sp.open24h === false ? "HORÁRIO LIMITADO · DEMO" : "HORÁRIO DESCONHECIDO"}
                 </div>
               </div>
               <button
@@ -641,10 +437,10 @@ function SafePointsView({
           <div className="grid grid-cols-2 gap-2 mb-2">
             <input type="text" placeholder="Nome" value={newPointName} onChange={e => setNewPointName(e.target.value)} className="bg-black/50 border px-2 py-1 text-[10px] w-full outline-none" style={{ borderColor: G.border, color: G.bright }} />
             <select value={newPointType} onChange={e => setNewPointType(e.target.value)} className="bg-black/50 border px-2 py-1 text-[10px] w-full outline-none" style={{ borderColor: G.border, color: G.bright }}>
-              <option value="del">Delegacia</option>
-              <option value="hosp">Hospital</option>
-              <option value="farm">Farmácia</option>
-              <option value="merc">Mercado</option>
+              <option value="delegacia">Delegacia</option>
+              <option value="hospital">Hospital</option>
+              <option value="farmacia">Farmácia</option>
+              <option value="mercado">Mercado</option>
             </select>
           </div>
           <div className="grid grid-cols-2 gap-2 mb-2">
@@ -652,12 +448,11 @@ function SafePointsView({
             <input type="text" placeholder="Lng" value={newPointLng} onChange={e => setNewPointLng(e.target.value)} className="bg-black/50 border px-2 py-1 text-[10px] w-full outline-none" style={{ borderColor: G.border, color: G.bright }} />
           </div>
           <button 
-            onClick={() => {
-              if (newPointName) addCustomSafePoint({ name: newPointName, type: newPointType, lat: parseFloat(newPointLat), lng: parseFloat(newPointLng), open24h: true });
-            }}
-            className="w-full border py-1 text-[10px] font-bold hover:bg-white/10 transition-colors" style={{ borderColor: G.bright, color: G.bright }}>
+            onClick={() => savePoint(false)}
+            className="w-full min-h-[44px] border py-1 text-[10px] font-bold hover:bg-white/10 transition-colors" style={{ borderColor: G.bright, color: G.bright }}>
             CADASTRAR PONTO SEGURO
           </button>
+          <p role="status" className="text-xs mt-1" style={{ color: G.warn }}>{pointStatus}</p>
         </div>
         
         <div className="pt-4 border-t" style={{ borderColor: G.border }}>
@@ -670,12 +465,11 @@ function SafePointsView({
             <input type="text" placeholder="Lng" value={newRiskLng} onChange={e => setNewRiskLng(e.target.value)} className="bg-black/50 border px-2 py-1 text-[10px] w-full outline-none" style={{ borderColor: G.border, color: G.warn }} />
           </div>
           <button 
-            onClick={() => {
-              if (newRiskName) addCustomRiskArea({ name: newRiskName, lat: parseFloat(newRiskLat), lng: parseFloat(newRiskLng) });
-            }}
-            className="w-full border py-1 text-[10px] font-bold hover:bg-white/10 transition-colors" style={{ borderColor: G.warn, color: G.warn }}>
+            onClick={() => savePoint(true)}
+            className="w-full min-h-[44px] border py-1 text-[10px] font-bold hover:bg-white/10 transition-colors" style={{ borderColor: G.warn, color: G.warn }}>
             CADASTRAR ÁREA DE RISCO
           </button>
+          <p role="status" className="text-xs mt-1" style={{ color: G.warn }}>{riskStatus}</p>
         </div>
       </div>
 
@@ -713,7 +507,7 @@ function MapFilterControls({ activeTypes, setActiveTypes, activeTimes, setActive
   const toggle = (set: Set<string>, val: string, setter: (s: Set<string>) => void) => {
     const next = new Set(set);
     if (next.has(val)) next.delete(val); else next.add(val);
-    setter(next);
+    if (next.size || set === activeGroups) setter(next);
   };
 
   return (
@@ -815,22 +609,29 @@ function MapFilterControls({ activeTypes, setActiveTypes, activeTimes, setActive
 }
 
 function StatsView({ bottomSpace, ...filters }: MapFilterProps & { bottomSpace: number }) {
-  const total = useLive(1247, 30);
-
-  const crimeData = [
-    { type: "ROUBO",     count: 482, pct: 82 },
-    { type: "FURTO",     count: 341, pct: 58 },
-    { type: "ASSALTO",   count: 218, pct: 37 },
-    { type: "TRÁFICO",   count: 145, pct: 25 },
-    { type: "VIOLÊNCIA", count: 61,  pct: 10 },
-  ];
-
-  const hourData = [
-    2, 1, 1, 1, 2, 3, 4, 5, 7, 8, 7, 6,
-    6, 7, 8, 9, 10, 12, 14, 13, 11, 8, 5, 3
-  ];
-  const maxH = Math.max(...hourData);
-
+  const [summary, setSummary] = useState<{
+    total_incidents: number;
+    by_crime_type?: Record<string, number>;
+    by_period?: Record<string, number>;
+    date_range?: { min: string; max: string };
+  } | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  useEffect(() => {
+    let active = true;
+    heatmapLoader.loadSummary().then((data) => {
+      if (!Number.isSafeInteger(data?.total_incidents) || data.total_incidents < 0) throw new Error();
+      if (active) setSummary(data);
+    }).catch(() => { if (active) setUnavailable(true); });
+    return () => { active = false; };
+  }, []);
+  const total = summary?.total_incidents;
+  const crimeData = CRIME_TYPES.map(({ id }) => {
+    const count = summary?.by_crime_type?.[id];
+    return { type: id.toUpperCase(), count, pct: total && count ? count / total * 100 : 0 };
+  });
+  const periodData = TIME_SLOTS.map(({ id }) => summary?.by_period?.[id] ?? 0);
+  const maxPeriod = Math.max(1, ...periodData);
+  const displayDate = (value?: string) => value?.slice(0, 10).split("-").reverse().join("/") || "—";
 
   return (
     <div className="flex-1 flex flex-col overflow-y-auto" style={{ background: G.bg, paddingBottom: bottomSpace }}>
@@ -838,22 +639,18 @@ function StatsView({ bottomSpace, ...filters }: MapFilterProps & { bottomSpace: 
         <div className="flex items-center gap-2">
           <BarChart3 size={12} style={{ color: G.bright }} />
           <span className="text-xs tracking-widest" style={{ color: G.bright, textShadow: crtGlow() }}>
-            ESTATÍSTICAS · DEMONSTRAÇÃO
+            ESTATÍSTICAS · {summary ? "SSP-SP" : unavailable ? "SEM DADOS" : "CARREGANDO"}
           </span>
         </div>
-        <div className="flex gap-4 mt-2">
+        <div className="flex gap-4 mt-2 flex-wrap">
           <div>
-            <div className="text-xs" style={{ color: G.dim }}>OCORRÊNCIAS/MÊS</div>
-            <div className="text-xl font-bold" style={{ color: G.bright, textShadow: crtGlow() }}>{Math.round(total)}</div>
+            <div className="text-xs" style={{ color: G.dim }}>TOTAL DE BOs</div>
+            <div className="text-xl font-bold" style={{ color: G.bright, textShadow: crtGlow() }}>{total?.toLocaleString("pt-BR") ?? "—"}</div>
           </div>
           <div>
-            <div className="text-xs" style={{ color: G.dim }}>ÍNDICE RISCO</div>
-            <div className="text-xl font-bold" style={{ color: G.danger }}>ALTO</div>
-          </div>
-          <div>
-            <div className="text-xs" style={{ color: G.dim }}>VARIAÇÃO</div>
-            <div className="text-xl font-bold flex items-center" style={{ color: G.warn }}>
-              <TrendingUp size={16} />+8%
+            <div className="text-xs" style={{ color: G.dim }}>BASE COMPLETA</div>
+            <div className="text-xs font-bold mt-1" style={{ color: G.warn }}>
+              {displayDate(summary?.date_range?.min)} a {displayDate(summary?.date_range?.max)}
             </div>
           </div>
         </div>
@@ -874,28 +671,28 @@ function StatsView({ bottomSpace, ...filters }: MapFilterProps & { bottomSpace: 
                   style={{ width: `${d.pct}%`, background: G.danger, boxShadow: `0 0 6px ${G.danger}60`, transition: "width 1s" }}
                 />
               </div>
-              <span className="text-xs w-8 text-right" style={{ color: G.danger }}>{d.count}</span>
+              <span className="text-xs w-14 text-right" style={{ color: G.danger }}>{d.count?.toLocaleString("pt-BR") ?? "—"}</span>
             </div>
           ))}
         </div>
       </div>
 
-      {/* hourly chart */}
+      {/* period chart */}
       <div className="px-4 py-3 border-b" style={{ borderColor: G.border }}>
         <div className="text-xs mb-3" style={{ color: G.dim, fontFamily: "'JetBrains Mono',monospace" }}>
-          INCIDÊNCIA POR HORA
+          BOs POR PERÍODO INFORMADO
         </div>
         <div className="flex items-end gap-0.5 h-16">
-          {hourData.map((v, i) => {
-            const h = (v / maxH) * 100;
-            const isNight = i >= 20 || i < 6;
+          {periodData.map((v, i) => {
+            const h = (v / maxPeriod) * 100;
+            const isNight = i >= 2;
             return (
               <div key={i} className="flex-1 flex flex-col items-center justify-end h-full">
                 <div
                   className="w-full transition-all duration-500"
                   style={{
                     height: `${h}%`,
-                    background: isNight ? G.danger : v > 9 ? G.warn : G.dim,
+                    background: isNight ? G.danger : G.warn,
                     boxShadow: isNight ? `0 0 3px ${G.danger}` : "none",
                     opacity: 0.85,
                   }}
@@ -905,8 +702,10 @@ function StatsView({ bottomSpace, ...filters }: MapFilterProps & { bottomSpace: 
           })}
         </div>
         <div className="flex justify-between mt-1">
-          {["00","06","12","18","23"].map(h => (
-            <span key={h} style={{ color: G.dim, fontFamily: "'JetBrains Mono',monospace", fontSize: 8 }}>{h}h</span>
+          {TIME_SLOTS.map(({ id, label }, i) => (
+            <span key={id} className="flex-1 text-center text-[10px]" style={{ color: G.mid }}>
+              {label}<br />{summary?.by_period ? periodData[i].toLocaleString("pt-BR") : "—"}
+            </span>
           ))}
         </div>
       </div>
@@ -914,7 +713,7 @@ function StatsView({ bottomSpace, ...filters }: MapFilterProps & { bottomSpace: 
       {/* group risk matrix */}
       <div className="px-4 py-3 border-b" style={{ borderColor: G.border }}>
         <div className="text-xs mb-3" style={{ color: G.dim, fontFamily: "'JetBrains Mono',monospace" }}>
-          RISCO POR GRUPO — NOITE
+          RISCO POR GRUPO · SIMULAÇÃO
         </div>
         <div className="flex flex-col gap-2">
           {[
@@ -936,7 +735,7 @@ function StatsView({ bottomSpace, ...filters }: MapFilterProps & { bottomSpace: 
 // ── COMPONENT: Risk legend ───────────────────────────────────────────────────
 // Mostra as faixas de risco com os cortes REAIS daquela fatia, para que a
 // leitura do heatmap não dependa de adivinhação de cor.
-function RiskLegend({ scale, crimeType, period, source }: { scale: any; crimeType: string; period: string; source: string }) {
+function RiskLegend({ scale, crimeType, period, source, fallback, composite }: { fallback: boolean; composite: boolean; scale: any; crimeType: string; period: string; source: string }) {
   const [open, setOpen] = useState(true);
   if (!scale) return (
     <div className="absolute left-2 top-2 z-20 border px-2.5 py-1.5 text-[10px]"
@@ -968,10 +767,13 @@ function RiskLegend({ scale, crimeType, period, source }: { scale: any; crimeTyp
         style={{ borderColor: G.border }}
       >
         <span className="text-[9px] tracking-widest" style={{ color: G.bright }}>RISCO</span>
-        <span className="text-[8px] truncate" style={{ color: G.dim }}>{slice}</span>
+        <span className="text-[8px] break-words min-w-0" style={{ color: G.mid }}>{slice}</span>
         <span className="text-[8px] shrink-0" style={{ color: G.dim }}>{open ? "▾" : "▸"}</span>
       </button>
 
+      {(fallback || composite) && <div className="px-2.5 pt-1 text-[9px]" style={{ color: G.warn }}>
+        {fallback ? "Filtro indisponível · recorte ampliado" : "Máximo das fatias por posição"}
+      </div>}
       {open && (
         <div className="p-2.5 flex flex-col gap-1.5">
           {/* rampa contínua, na proporção real das faixas */}
@@ -1014,7 +816,6 @@ function RiskLegend({ scale, crimeType, period, source }: { scale: any; crimeTyp
 }
 
 // ── COMPONENT: Map view ──────────────────────────────────────────────────────
-import { RealMap } from "./components/RealMap";
 
 const SAO_PAULO_CLOCK = new Intl.DateTimeFormat("pt-BR", {
   timeStyle: "medium", timeZone: "America/Sao_Paulo",
@@ -1065,13 +866,13 @@ function MapView({
 }) {
   // Faixas de risco da fatia carregada, publicadas pelo CrimeMap.
   const [scale, setScale] = useState<any>(null);
-  const [slice, setSlice] = useState({ crimeType: "all", period: "all", source: "loading" });
+  const [slice, setSlice] = useState({ crimeType: "all", period: "all", source: "loading", fallback: false, composite: false });
   const filterSheet = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     const onLoaded = (e: any) => {
       setScale(e.detail?.scale ?? null);
-      setSlice({ crimeType: e.detail?.crimeType ?? "all", period: e.detail?.period ?? "all", source: e.detail?.source ?? "loading" });
+      setSlice({ fallback: !!e.detail?.fallback, composite: !!e.detail?.composite, crimeType: e.detail?.crimeType ?? "all", period: e.detail?.period ?? "all", source: e.detail?.source ?? "loading" });
     };
     document.addEventListener("heatmap:loaded", onLoaded as EventListener);
     return () => document.removeEventListener("heatmap:loaded", onLoaded as EventListener);
@@ -1139,14 +940,7 @@ export default function App() {
   const addCustomSafePoint = (sp: any) => setCustomSafePoints(p => [...p, sp]);
   const addCustomRiskArea = (ra: any) => setCustomRiskAreas(p => [...p, ra]);
 
-  // Combined safe points
-  const combinedSafePoints = useMemo(() => {
-    const list = [...realSafePoints, ...customSafePoints];
-    return list.map(sp => ({
-      ...sp,
-      distance: getDistance(SP_CENTER[0], SP_CENTER[1], sp.lat, sp.lng)
-    })).sort((a, b) => a.distance - b.distance);
-  }, [customSafePoints]);
+  const combinedSafePoints = useMemo(() => [...examplePoints, ...customSafePoints], [customSafePoints]);
 
   // Filter states
   const [activeTypes,  setActiveTypes]  = useState(() => savedFilters("types", CRIME_TYPES.map(t => t.id), CRIME_TYPES.map(t => t.id)));

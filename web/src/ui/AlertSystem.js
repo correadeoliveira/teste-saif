@@ -1,14 +1,12 @@
-import { alertMessages, contextMessages } from '../data/MockData.js';
+import { alertMessages } from '../data/MockData.js';
 
 export class AlertSystem {
     constructor() {
         this._alertCycleIndex = 5;
-        this._contextIndex = 0;
     }
 
     init() {
         this._populateAlerts();
-        this._updateContext();
         this._startAlertCycle();
     }
 
@@ -44,17 +42,6 @@ export class AlertSystem {
             this._addToFeed(alert.type, alert.msg);
             this._alertCycleIndex++;
         }, 14000);
-    }
-
-    _updateContext() {
-        const el = document.getElementById('context-text');
-        if (!el) return;
-        el.classList.remove('typing');
-
-        const msg = contextMessages[this._contextIndex % contextMessages.length];
-        el.textContent = msg;
-        this._contextIndex++;
-        setTimeout(() => this._updateContext(), 22000);
     }
 
     showToast(message, type = 'info') {

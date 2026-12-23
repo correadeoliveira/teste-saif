@@ -1,7 +1,9 @@
+import { markerText } from './points.js';
+import { loadSelection, nearestSample } from '../../shared/web/heatmap-loader.js';
 import { logHeatmap } from '../../shared/web/telemetry.js';
 import L, { CanvasHeatLayer } from './leafletSetup.js';
 import { SP_CENTER, DEFAULT_ZOOM, crimeHeatData, crimesByType } from '../data/MockData.js';
-import { heatmapLoader, HeatmapLoader } from '../data/HeatmapLoader.js';
+import { heatmapLoader } from '../data/HeatmapLoader.js';
 import { RouteManager } from './RouteManager.js';
 import { MarkerManager } from './MarkerManager.js';
 import { FlowLayer } from './FlowLayer.js';
@@ -114,36 +116,31 @@ export class CrimeMap {
 
     destroy() {
         this._loadSeq++;
+        this.contactsLayer?.destroy();
+        this.contactsLayer = null;
         this.alertLayer?.destroy();
         this.alertLayer = null;
+        // Leaflet ainda pode disparar o moveend adiado de um resize após remove().
+        this.map?.off('moveend', this._publishPosition);
         this.map?.remove();
         this.map = null;
     }
 
-    /**
-     * Carrega o heatmap real gerado pelo pipeline Python e atualiza o layer.
-     * Faz fallback silencioso no mock se o JSON não estiver disponível
-     * (ex: rodando sem ter executado `python scripts/run_pipeline.py`).
-     *
-     * @param {string} crimeType  'all' | 'furto' | 'roubo' | 'outros'
-     * @returns {Promise<{count:number, source:'real'|'mock'}>}
-     */
-    async loadRealHeatmap(requestedType = 'all', requestedPeriod = 'all') {
-        const typeKey = HeatmapLoader.slicesAvailableFor(requestedType) ? requestedType : 'all';
-        const periodKey = HeatmapLoader.periodsAvailableFor(requestedPeriod) ? requestedPeriod : 'all';
-        const datasetKey = `real:${typeKey}:${periodKey}`;
+    async loadRealHeatmap(types = 'all', periods = 'all') {
+        const datasetKey = JSON.stringify([types, periods]);
         const seq = ++this._loadSeq;
         if (datasetKey === this._currentDatasetKey) return this._heatmapResult;
         const started = performance.now();
         try {
-            const { points, count, crimeType, period } = await this._heatmapLoader.loadPoints(typeKey, periodKey);
+            const { points, count, crimeType, period, fallback, composite } =
+                await loadSelection(this._heatmapLoader, types, periods);
             if (seq !== this._loadSeq) return { count, source: 'stale' };
 
             const scale = computeRiskScale(points, this._intensityMax);
             this._riskScale = scale;
             this._setHeatmapData(points, scale?.gradient ?? fallbackScale().gradient);
 
-            this._currentDatasetKey = `real:${crimeType}:${period}`;
+            this._currentDatasetKey = fallback ? null : datasetKey;
 
             // Aquece as demais fatias uma vez, ocioso, para a troca de filtro
             // na aba STATS não virar um fetch na frente do usuário.
@@ -152,9 +149,9 @@ export class CrimeMap {
                 this._heatmapLoader.prefetch();
             }
 
-            this._heatmapResult = { count, crimeType, period, source: 'real', scale };
+            this._heatmapResult = { count, crimeType, period, fallback, composite, source: 'real', scale };
             this._refreshInspection();
-            logHeatmap('static', count, performance.now() - started, crimeType !== typeKey || period !== periodKey);
+            logHeatmap('static', count, performance.now() - started, fallback);
             document.dispatchEvent(new CustomEvent('heatmap:loaded', { detail: this._heatmapResult }));
             return this._heatmapResult;
         } catch {
@@ -178,9 +175,13 @@ export class CrimeMap {
             if (this.map.hasLayer(this.heatLayer)) this._drawCanvasHeatmap();
             return;
         }
+        // Leaflet recria o contexto ao reativar HEAT. Guarde a textura para
+        // o novo canvas e aplique-a antes do desenho no canvas corrente.
+        const texture = gradientToTexture(gradient);
+        this.heatLayer.options.gradientTexture = texture;
+        applyGradientTexture(this.heatLayer, texture);
         this.heatLayer.setData(points);
         if (this._intensityGain !== 1) this.heatLayer.multiply(this._intensityGain);
-        applyGradientTexture(this.heatLayer, gradientToTexture(gradient));
     }
 
     _drawCanvasHeatmap() {
@@ -204,20 +205,15 @@ export class CrimeMap {
         title.textContent = result?.source === 'real' ? 'Fatia SSP-SP' :
             result?.source === 'mock' ? 'Fatia de demonstração' : 'Camada de calor';
 
-        let nearest = null;
-        let distance = INSPECTION_RADIUS_M;
-        for (const [lat, lng, weight] of this._heatmapData?.points ?? []) {
-            const candidate = this.map.distance(latlng, [lat, lng]);
-            if (candidate > distance) continue;
-            nearest = weight;
-            distance = candidate;
-        }
+        const sample = nearestSample(this._heatmapData?.points, latlng, this.map, INSPECTION_RADIUS_M);
         const slice = result && [result.crimeType, result.period]
             .filter((value) => value !== 'all').join(' · ');
         if (slice) title.textContent += ` · ${slice}`;
-        detail.textContent = !result ? 'Carregando a fatia de calor.' : nearest === null
+        if (result?.composite) title.textContent += ' · máximo das fatias';
+        if (result?.fallback) title.textContent += ' · filtro indisponível';
+        detail.textContent = !result ? 'Carregando a fatia de calor.' : !sample
             ? `Sem amostra da fatia em até ${INSPECTION_RADIUS_M} m.`
-            : `Peso relativo ${weightFormat.format(nearest)} · amostra a ${Math.round(distance)} m`;
+            : `Peso relativo ${weightFormat.format(sample.weight)} · amostra a ${Math.round(sample.distance)} m`;
         content.append(title, detail);
         this._inspectionPopup ??= L.popup({ maxWidth: 256 });
         this._inspectionPopup.setLatLng(latlng).setContent(content).openOn(this.map);
@@ -233,9 +229,7 @@ export class CrimeMap {
     }
 
     _rebuildHeatmap(filters) {
-        const { types, period } = filters;
-        const type = types?.length === 1 ? types[0] : 'all';
-        void this.loadRealHeatmap(type, period);
+        void this.loadRealHeatmap(filters.types, filters.periods ?? filters.period);
     }
 
     _mockHeatData(filters) {
@@ -244,7 +238,8 @@ export class CrimeMap {
         const activeTypes = (types && types.length > 0) ? types : allTypes;
         const filtered = crimesByType.filter(c => {
             const typeOk = activeTypes.includes(c.type);
-            const periodOk = (!period || period === 'all') ? true : c.time === period;
+            const periodOk = filters.periods?.length ? filters.periods.includes(c.time)
+                : !period || period === 'all' || c.time === period;
             return typeOk && periodOk;
         });
 
@@ -294,7 +289,7 @@ export class CrimeMap {
                         <span class="dot danger"></span>
                         ÁREA DE RISCO
                     </div>
-                    <div class="popup-title">◎ ${area.name}</div>
+                    <div class="popup-title">◎ ${markerText(area.name)}</div>
                     <div class="popup-desc">Bloqueio Ativo pelo Usuário</div>
                 </div>
             `, { maxWidth: 240 });
@@ -330,6 +325,7 @@ export class CrimeMap {
                 detail: { lat: center.lat, lng: center.lng, bounds: this.map.getBounds(), region }
             }));
         };
+        this._publishPosition = publishPosition;
         this.map.on('moveend', publishPosition);
         publishPosition();
     }

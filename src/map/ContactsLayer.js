@@ -1,6 +1,6 @@
 // ═══════════════════════════════════════════════════
 // SAIFEN — ContactsLayer — Contatos de Segurança
-// Exibe localizações em tempo real de contatos de
+// Simula localizações de contatos de
 // confiança, sempre visíveis no mapa.
 // ═══════════════════════════════════════════════════
 
@@ -46,7 +46,6 @@ export class ContactsLayer {
         ];
 
         this._driftIntervals = [];
-        this._styleInjected = false;
     }
 
     init() {
@@ -66,8 +65,9 @@ export class ContactsLayer {
     }
 
     _injectStyles() {
-        if (this._styleInjected) return;
+        if (document.getElementById('saifen-ContactsLayer')) return;
         const style = document.createElement('style');
+        style.id = 'saifen-ContactsLayer';
         style.textContent = `
             .marker-contact {
                 background: none !important;
@@ -152,7 +152,6 @@ export class ContactsLayer {
             }
         `;
         document.head.appendChild(style);
-        this._styleInjected = true;
     }
 
     _createIcon(contact) {
@@ -164,7 +163,7 @@ export class ContactsLayer {
                         <span class="contact-avatar">${contact.avatar}</span>
                         <span class="contact-status-dot ${contact.status}"></span>
                     </div>
-                    <span class="contact-label">${contact.name}</span>
+                    <span class="contact-label">${contact.name} · DEMO</span>
                 </div>
             `,
             iconSize: [50, 52],
@@ -184,7 +183,7 @@ export class ContactsLayer {
 
         return `<div class="popup-inner" style="font-family:'Share Tech Mono','JetBrains Mono',monospace;">
             <div class="popup-type" style="color:rgba(0,200,255,0.85);font-size:0.6rem;letter-spacing:0.1em;margin-bottom:4px;">
-                <span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#00ff9f;margin-right:6px;box-shadow:0 0 4px #00ff9f80;"></span>CONTATO DE SEGURANÇA
+                <span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#00ff9f;margin-right:6px;box-shadow:0 0 4px #00ff9f80;"></span>CONTATO SIMULADO
             </div>
             <div style="font-size:0.85rem;font-weight:bold;color:#00b4ff;margin-bottom:2px;">
                 ${contact.avatar} ${contact.fullName}
@@ -195,7 +194,7 @@ export class ContactsLayer {
             <div style="padding-top:6px;border-top:1px solid rgba(0,180,255,0.12);">
                 <div style="font-size:0.6rem;color:#888;margin:3px 0;">
                     <span style="color:rgba(0,200,255,0.5);letter-spacing:.08em;">STATUS:</span>
-                    <span style="color:#00ff9f;">● ONLINE</span>
+                    <span style="color:#00ff9f;">● SIMULAÇÃO</span>
                 </div>
                 <div style="font-size:0.6rem;color:#888;margin:3px 0;">
                     <span style="color:rgba(0,200,255,0.5);letter-spacing:.08em;">VISTO:</span>
@@ -207,7 +206,7 @@ export class ContactsLayer {
                 </div>
             </div>
             <div style="margin-top:6px;padding-top:4px;border-top:1px solid rgba(0,180,255,0.06);font-size:0.55rem;color:rgba(0,200,255,0.4);letter-spacing:0.06em;">
-                Localização em tempo real
+                Localização e movimento simulados
             </div>
         </div>`;
     }

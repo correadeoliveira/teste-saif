@@ -28,7 +28,6 @@ export class AlertLayer {
         this._live = [];
         this._timer = null;
         this._seq = 0;
-        this._styleInjected = false;
         this._running = false;
     }
 
@@ -52,8 +51,9 @@ export class AlertLayer {
     }
 
     _injectStyles() {
-        if (this._styleInjected) return;
+        if (document.getElementById('saifen-AlertLayer')) return;
         const style = document.createElement('style');
+        style.id = 'saifen-AlertLayer';
         style.textContent = `
             .marker-alert {
                 background: none !important;
@@ -166,7 +166,6 @@ export class AlertLayer {
             }
         `;
         document.head.appendChild(style);
-        this._styleInjected = true;
     }
 
     /**

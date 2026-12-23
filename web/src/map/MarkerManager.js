@@ -33,7 +33,7 @@ export class MarkerManager {
 
     _safePointTypeLabel(type) {
         switch (type) {
-            case 'farmacia':  return 'FARMÁCIA 24H';
+            case 'farmacia':  return 'FARMÁCIA';
             case 'delegacia': return 'DELEGACIA / BASE POLICIAL';
             case 'hospital':  return 'HOSPITAL / UPA';
             case 'mercado':   return 'MERCADO / CONVENIÊNCIA';
@@ -88,8 +88,8 @@ export class MarkerManager {
         const { symbol } = this._safePointSymbol(sp.type);
         const typeLabel = this._safePointTypeLabel(sp.type);
         const statusTag = sp.open24h
-            ? `<span style="color:var(--crt-green);font-size:0.62rem;">● ABERTO 24H</span>`
-            : `<span style="color:var(--text-dim);font-size:0.62rem;">○ Horário limitado</span>`;
+            ? `<span style="color:var(--crt-green);font-size:0.62rem;">● 24H · DEMO</span>`
+            : `<span style="color:var(--text-dim);font-size:0.62rem;">○ ${sp.open24h === false ? "Horário limitado · DEMO" : "Horário desconhecido"}</span>`;
 
         return `<div class="popup-inner">
             <div class="popup-type">
@@ -98,7 +98,7 @@ export class MarkerManager {
             <div class="popup-title">${symbol} ${sp.name}</div>
             <div class="popup-meta">
                 ${statusTag}
-                <span>Safe Point</span>
+                <span>Ponto de apoio</span>
             </div>
         </div>`;
     }
@@ -132,7 +132,7 @@ export class MarkerManager {
             </div>
             ${alertsHTML}
             <div class="popup-meta">
-                <span>Risco: ${this._riskLabel(poi.risk)}</span>
+                <span>Simulação · risco ${this._riskLabel(poi.risk)}</span>
             </div>
         </div>`;
     }
@@ -223,14 +223,14 @@ export class MarkerManager {
             }
 
             const popup = `<div class="popup-inner">
-                <div class="popup-type"><span class="dot danger"></span>ÁREA DE RISCO</div>
+                <div class="popup-type"><span class="dot danger"></span>ÁREA DE RISCO · SIMULAÇÃO</div>
                 <div class="popup-title">${symbol} ${dz.name}</div>
                 <div class="popup-desc">${dz.desc}</div>
                 <div class="popup-risk-bar">
                     <div class="fill ${this._riskBarClass(dz.risk)}" style="width:${this._riskPercent(dz.risk)}%"></div>
                 </div>
                 ${alertsHTML}
-                <div class="popup-meta"><span>Risco: ${this._riskLabel(dz.risk)}</span></div>
+                <div class="popup-meta"><span>Simulação · risco ${this._riskLabel(dz.risk)}</span></div>
             </div>`;
 
             const marker = L.marker([dz.lat, dz.lng], { icon })

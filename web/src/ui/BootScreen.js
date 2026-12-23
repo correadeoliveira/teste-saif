@@ -16,21 +16,21 @@ export class BootScreen {
         this.bootLines = [
             { text: '[SYS] Inicializando Saifen Core v1.0...', cls: 'info' },
             { text: '[OK]  Kernel de análise de risco carregado', cls: 'ok' },
-            { text: '[OK]  Módulo de geolocalização ativo', cls: 'ok' },
-            { text: '[SYS] Conectando ao banco SSP-SP (CelularesSubtraidos)...', cls: 'info' },
+            { text: '[OK]  Centro inicial do mapa definido', cls: 'ok' },
+            { text: '[SYS] Lendo a base histórica da SSP-SP...', cls: 'info' },
             { id: 'ssp-count',  text: '[...] Indexando boletins de ocorrência...', cls: 'info' },
             { id: 'ssp-kde',    text: '[...] Aguardando KDE heatmap...', cls: 'info' },
-            { text: '[WARN] Região: CENTRO SP — Nível de risco: MÉDIO', cls: 'warn' },
+            { text: '[WARN] Centro de SP · intensidade histórica', cls: 'warn' },
             { text: '[SYS] Carregando camadas de mapa...', cls: 'info' },
-            { text: '[OK]  Tile server DARK_NOLABELS conectado', cls: 'ok' },
-            { text: '[OK]  27 Safe Points 24h mapeados', cls: 'ok' },
-            { text: '[OK]  Dados de iluminação noturna carregados', cls: 'ok' },
+            { text: '[OK]  Mapa base local selecionado', cls: 'ok' },
+            { text: '[OK]  Pontos de apoio simulados', cls: 'ok' },
+            { text: '[OK]  Iluminação noturna simulada', cls: 'ok' },
             { text: '[SYS] Inicializando sistema de filtros...', cls: 'info' },
-            { text: '[OK]  5 categorias de crime disponíveis', cls: 'ok' },
-            { text: '[OK]  Feed de alertas sincronizado', cls: 'ok' },
-            { text: '[WARN] 2 zonas de risco CRÍTICO detectadas no perímetro', cls: 'warn' },
-            { text: '[OK]  Motor de análise de risco por grupo ativo', cls: 'ok' },
-            { text: '[SYS] Verificação de integridade... CONCLUÍDA', cls: 'info' },
+            { text: '[OK]  3 categorias de crime disponíveis', cls: 'ok' },
+            { text: '[OK]  Feed de alertas simulado', cls: 'ok' },
+            { text: '[WARN] Sem estimativa de risco individual', cls: 'warn' },
+            { text: '[OK]  Leitura por amostra do mapa', cls: 'ok' },
+            { text: '[SYS] Preparando visualização...', cls: 'info' },
             { text: '[OK]  ████████████████ SISTEMA PRONTO ████████████████', cls: 'ok' },
             { text: '', cls: 'ok' },
             { text: '> Dados carregados. Iniciando interface...', cls: 'info' },
@@ -44,8 +44,8 @@ export class BootScreen {
         // Quando o summary.json chegar, sobrescreve as linhas placeholders.
         this._summaryPromise.then((summary) => {
             if (!summary) {
-                this._patchLine('ssp-count', '[WARN] Dataset real não encontrado — usando simulação', 'warn');
-                this._patchLine('ssp-kde',   '[INFO] Rode `python scripts/run_pipeline.py` para dados reais', 'info');
+                this._patchLine('ssp-count', '[WARN] Resumo indisponível', 'warn');
+                this._patchLine('ssp-kde',   '[INFO] Verificando disponibilidade do heatmap', 'info');
                 return;
             }
             const total = summary.total_incidents?.toLocaleString('pt-BR') || '—';
@@ -53,7 +53,7 @@ export class BootScreen {
             const furto = (types.furto || 0).toLocaleString('pt-BR');
             const roubo = (types.roubo || 0).toLocaleString('pt-BR');
             this._patchLine('ssp-count', `[OK]  ${total} boletins indexados (furto: ${furto} · roubo: ${roubo})`, 'ok');
-            this._patchLine('ssp-kde',   `[OK]  KDE heatmap compilado · bbox SP capital`, 'ok');
+            this._patchLine('ssp-kde',   `[OK]  Resumo SSP-SP · região de São Paulo`, 'ok');
         });
 
         const skipBoot = () => {

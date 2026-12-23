@@ -10,6 +10,51 @@ const DEFAULT_CURRENT_RUN = '/shared/current_run.json';
 const SLICED_TYPES = new Set(['furto', 'roubo', 'outros']);
 const SLICED_PERIODS = new Set(['manha', 'tarde', 'noite', 'madrugada']);
 
+function selection(values, allowed) {
+    const chosen = new Set(Array.isArray(values) ? values : [values]);
+    const valid = [...allowed].filter((value) => chosen.has(value));
+    return !valid.length || valid.length === allowed.size ? ['all'] : valid;
+}
+
+// Cada KDE é normalizado separadamente. Uma composição representa o maior
+// peso observado em cada posição, sem somar amostras como se fossem BOs.
+export async function loadSelection(loader, types, periods) {
+    const crimes = selection(types, SLICED_TYPES);
+    const times = selection(periods, SLICED_PERIODS);
+    const byType = crimes[0] === 'all' && times[0] !== 'all' ? [...SLICED_TYPES] : crimes;
+    const pairs = byType.flatMap((type) => times.map((time) => [type, time]));
+    const slices = await Promise.all(pairs.map(([type, time]) => loader.loadPoints(type, time)));
+    const fallback = slices.some((s, i) => s.crimeType !== pairs[i][0] || s.period !== pairs[i][1]);
+    if (slices.length === 1) return { ...slices[0], fallback };
+
+    // Não misturar recortes incompletos, períodos amplos e versões diferentes.
+    if (fallback || slices.some((s) => s.meta?.version !== slices[0].meta?.version || s.meta?.run_id !== slices[0].meta?.run_id)) {
+        return { ...await loader.loadPoints(crimes.length === 1 ? crimes[0] : 'all'), fallback: true };
+    }
+    const cells = new Map();
+    for (const { points } of slices) {
+        for (const point of points) {
+            const key = point[0] + ',' + point[1];
+            if (!cells.has(key) || cells.get(key)[2] < point[2]) cells.set(key, point);
+        }
+    }
+    return {
+        points: [...cells.values()], count: cells.size, composite: true, fallback: false,
+        crimeType: crimes.join('+'), period: times.join('+'),
+    };
+}
+
+export function nearestSample(points, latlng, map, radius = 500) {
+    let nearest = null;
+    for (const [lat, lng, weight] of points ?? []) {
+        const distance = map.distance(latlng, [lat, lng]);
+        if (distance <= radius && (!nearest || distance < nearest.distance)) {
+            nearest = { weight, distance };
+        }
+    }
+    return nearest;
+}
+
 function validPoint(point) {
     if (!Array.isArray(point) || point.length !== 3 || !point.every(Number.isFinite)) return false;
     const [lat, lng, weight] = point;

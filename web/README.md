@@ -25,10 +25,17 @@ e do heatmap. Para um aparelho na rede de desenvolvimento, rode
 No React, **FILTROS** abre a gaveta a partir do mapa. Ela compartilha as
 seleções da aba **STATS** e salva as preferências no navegador. **FLUXO** e
 **ROTAS** ativam as camadas de demonstração. A barra superior mostra a
-região do mapa e o horário de São Paulo. O questionário guarda as respostas
-localmente e pode usar `POST /api/behavior-profile` no Vite local com origem
-do próprio servidor. Esse endpoint valida JSON e tamanho e grava em
-`data/profiles/`.
+região do mapa e o horário de São Paulo. O questionário é opcional e
+mantém as respostas em memória. **BAIXAR JSON** exporta apenas perguntas
+visíveis e respondidas. **Pular** e **Concluir** descartam a sessão sem
+enviar respostas. O Vite deixou de aceitar perfis. O app limpa o antigo
+rascunho do navegador ao abrir, preservando as preferências salvas de filtros.
+
+**PONTOS** identifica horários de exemplo e a origem das distâncias.
+**Usar localização** solicita uma posição para ordenar a lista. A posição
+é descartada ao sair da aba. Pontos e áreas adicionados ficam na sessão.
+**STATS** identifica o recorte temporal e mostra o total da base inteira.
+As barras por grupo e as camadas auxiliares são simulações.
 
 ## Estrutura
 
@@ -64,8 +71,14 @@ web/
 
 ## Fontes e fallbacks
 
-Os dois clientes validam a fatia pedida e tentam, em ordem, tipo e período,
-tipo completo, heatmap geral e demonstração. O HTML/JS mostra a origem na
+Os dois clientes validam a fatia pedida. Para combinar períodos ou tipos,
+carregam as fatias correspondentes e usam o maior peso por posição.
+Cada fatia tem normalização própria. Essa composição não é uma contagem
+de BOs nem um novo ajuste KDE. Se uma fatia faltar, a seleção é ampliada
+para o tipo completo ou para a base geral, com aviso. A ausência de dados
+reais ativa o modo de demonstração. A análise do HTML/JS usa a amostra
+mais próxima em 500 m e os quantis da fatia exibida. Sem amostra, o HUD
+indica ausência de dados. O HTML/JS mostra a origem na
 barra de contexto. A legenda do React mostra a fatia carregada quando a
 camada de calor tem uma escala calculada. `shared/summary.json` descreve
 o total da base SSP-SP. O console registra a origem, duração, contagem e

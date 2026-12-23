@@ -20,6 +20,10 @@ export class FilterSystem {
             cb.addEventListener('change', () => {
                 const checked = [...document.querySelectorAll('[data-filter="type"]:checked')]
                     .map(el => el.value);
+                if (!checked.length) {
+                    cb.checked = true;
+                    return;
+                }
                 this._filters.types = checked;
                 this._emit();
             });

@@ -50,8 +50,21 @@ def route_fixture(route, base, available, pending_summaries):
         if "/heatmap_points" in url.path:
             if available and url.path.endswith("/heatmap_points.json"):
                 route.fulfill(json=ARTIFACT)
+            elif available and url.path.endswith("/heatmap_points__furto__noite.json"):
+                route.fulfill(
+                    json={
+                        **ARTIFACT,
+                        "meta": {"crime_type": "furto", "period": "noite"},
+                        "points": [[-23.55, -46.63, 0.9]],
+                    }
+                )
             elif available and url.path.endswith("/heatmap_points__roubo__noite.json"):
-                route.fulfill(json={**ARTIFACT, "meta": {"crime_type": "roubo", "period": "noite"}})
+                route.fulfill(
+                    json={
+                        **ARTIFACT,
+                        "meta": {"crime_type": "roubo", "period": "noite"},
+                    }
+                )
             else:
                 route.fulfill(status=404)
         else:
@@ -75,10 +88,11 @@ def smoke(browser, base):
         page = browser.new_page()
         pending_summaries = []
         page.route(
-            "**/*", lambda route: route_fixture(route, base, available, pending_summaries)
+            "**/*",
+            lambda route: route_fixture(route, base, available, pending_summaries),
         )
         errors = []
-        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on("pageerror", lambda error: errors.append(error.stack or str(error)))
         page.goto(base)
         expected_source = "real" if available else "mock"
         indicator = page.locator(f'[data-heatmap-source="{expected_source}"]')
@@ -87,12 +101,30 @@ def smoke(browser, base):
             route.fulfill(json={"total_incidents": 10})
         if available and urlsplit(base).path == "/web/":
             expect(indicator).to_contain_text("base total:")
+            expect(page.locator("#risk-narrative")).to_contain_text(
+                "Peso relativo 0,80"
+            )
+            page.locator("[data-filter=type][value=outros]").evaluate(
+                "el => el.click()"
+            )
+            page.locator("#filter-period").select_option("noite")
+            expect(indicator).to_contain_text("furto+roubo · noite")
+            expect(page.locator("#risk-narrative")).to_contain_text(
+                "Peso relativo 0,90"
+            )
+            page.locator("#filter-region").select_option("paulista")
+            expect(page.locator("#risk-level-badge")).to_have_text("SEM DADOS")
+            expect(page.locator("#risk-narrative")).to_contain_text("Sem amostra")
+            page.locator("#filter-period").select_option("tarde")
+            expect(indicator).to_contain_text("filtro indisponível")
         assert not errors, errors
         page.close()
 
 
 def smoke_mobile_drawer(browser, base):
-    page = browser.new_page(viewport={"width": 375, "height": 667}, is_mobile=True, has_touch=True)
+    page = browser.new_page(
+        viewport={"width": 375, "height": 667}, is_mobile=True, has_touch=True
+    )
     summaries = []
     page.route("**/*", lambda route: route_fixture(route, base, True, summaries))
     page.goto(base)
@@ -114,8 +146,19 @@ def smoke_mobile_drawer(browser, base):
 
 
 def smoke_recovered_map_controls(browser, base):
-    page = browser.new_page(viewport={"width": 375, "height": 667}, is_mobile=True, has_touch=True)
+    page = browser.new_page(
+        viewport={"width": 375, "height": 667}, is_mobile=True, has_touch=True
+    )
     page.add_init_script("""
+        const start = window.setInterval, stop = window.clearInterval;
+        const active = new Set();
+        window.contactCount = () => active.size;
+        window.setInterval = (fn, ms, ...args) => {
+            const id = start(fn, ms, ...args);
+            if (ms === 3000) active.add(id);
+            return id;
+        };
+        window.clearInterval = id => { active.delete(id); stop(id); };
         const getContext = HTMLCanvasElement.prototype.getContext;
         HTMLCanvasElement.prototype.getContext = function(type, ...options) {
             return type.includes('webgl') ? null : getContext.call(this, type, ...options);
@@ -124,13 +167,21 @@ def smoke_recovered_map_controls(browser, base):
     summaries = []
     page.route("**/*", lambda route: route_fixture(route, base, True, summaries))
     errors = []
-    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("pageerror", lambda error: errors.append(error.stack or str(error)))
     page.goto(base)
     expect(page.locator('[data-heatmap-source="real"]')).to_be_visible(timeout=15_000)
+    posts = []
+    page.on(
+        "request",
+        lambda request: posts.append(request.url) if request.method == "POST" else None,
+    )
+    page.get_by_text("Transporte público", exact=True).first.tap()
     page.get_by_role("button", name="Pular", exact=True).tap()
     page.get_by_role("button", name="Sim, Pular").tap()
 
     expect(page.get_by_text("VIGIL_OS")).to_be_visible()
+    assert page.evaluate("localStorage.getItem('saifen.behavior_profile.v1')") is None
+    assert not posts, posts
     expect(page.locator("header time")).to_be_visible()
     expect(page.locator("header")).to_contain_text("Praça da Sé")
     layer_box = page.get_by_role("button", name="HEAT", exact=True).bounding_box()
@@ -176,6 +227,51 @@ def smoke_recovered_map_controls(browser, base):
     routes.tap()
     expect(canvas).to_have_count(1)
     expect(page.locator("path.saifen-demo-route")).to_have_count(0)
+    filters.tap()
+    dialog.get_by_role("button", name="furto", exact=True).tap()
+    dialog.get_by_role("button", name="FECHAR").tap()
+    expect(page.get_by_role("button", name="RISCO FURTO+ROUBO · NOITE")).to_be_visible()
+    expect(page.get_by_text("Máximo das fatias por posição")).to_be_visible()
+    page.route(
+        "**/shared/summary.json",
+        lambda route: route.fulfill(
+            json={"total_incidents": 1234, "date_range": {"max": "2026-04-30"}}
+        ),
+    )
+    for tab in ("PONTOS", "STATS", "PONTOS"):
+        assert page.evaluate("contactCount()") == 3
+        page.get_by_role("button", name=tab, exact=True).tap()
+        page.wait_for_function("() => contactCount() === 0")
+        if tab == "STATS":
+            expect(page.get_by_text("1.234", exact=True)).to_be_visible()
+            expect(page.get_by_text("30/04/2026", exact=False)).to_be_visible()
+        page.get_by_role("button", name="MAPA", exact=True).tap()
+        expect(page.locator('[data-heatmap-source="real"]')).to_be_visible()
+    expect(page.locator("#saifen-ContactsLayer")).to_have_count(1)
+    expect(page.locator("#saifen-AlertLayer")).to_have_count(1)
+    expect(page.locator(".contact-label").first).to_contain_text("DEMO")
+    page.set_viewport_size({"width": 320, "height": 568})
+    page.get_by_role("button", name="PONTOS", exact=True).tap()
+    expect(page.get_by_text("Distâncias do centro de SP")).to_be_visible()
+    page.context.grant_permissions(["geolocation"])
+    page.context.set_geolocation({"latitude": -23.55, "longitude": -46.63})
+    page.get_by_role("button", name="Usar localização").tap()
+    expect(page.get_by_text("Distâncias da última posição")).to_be_visible()
+    page.get_by_placeholder("Nome", exact=True).fill("Teste <loja>")
+    page.get_by_placeholder("Lat", exact=True).first.fill("")
+    page.get_by_role("button", name="CADASTRAR PONTO SEGURO").tap()
+    expect(page.get_by_text("Informe nome e coordenadas", exact=False)).to_be_visible()
+    page.get_by_placeholder("Lat", exact=True).first.fill("-23,55")
+    page.get_by_role("button", name="CADASTRAR PONTO SEGURO").tap()
+    expect(page.get_by_text("Adicionado nesta sessão.")).to_be_visible()
+    page.get_by_placeholder("Lng", exact=True).last.fill("181")
+    page.get_by_placeholder("Descrição", exact=False).fill("Lugar")
+    page.get_by_role("button", name="CADASTRAR ÁREA DE RISCO").tap()
+    expect(page.get_by_text("Informe nome e coordenadas", exact=False)).to_be_visible()
+    page.get_by_role("button", name="MAPA", exact=True).tap()
+    page.get_by_role("button", name="SAFE", exact=True).tap()
+    expect(page.get_by_text("Teste <loja>", exact=True)).to_be_attached()
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     assert not errors, errors
     page.close()
 
@@ -183,12 +279,24 @@ def smoke_recovered_map_controls(browser, base):
 def main():
     apps = (
         (["node", "tools/serve-web.mjs", "8031"], "http://127.0.0.1:8031/web/"),
-        (["node", "node_modules/vite/bin/vite.js", "preview", "--host", "127.0.0.1", "--port", "8032"],
-         "http://127.0.0.1:8032/"),
+        (
+            [
+                "node",
+                "node_modules/vite/bin/vite.js",
+                "preview",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                "8032",
+            ],
+            "http://127.0.0.1:8032/",
+        ),
     )
     executable_path = os.getenv("SAIFEN_CHROMIUM")
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=executable_path, args=["--enable-unsafe-swiftshader"])
+        browser = pw.chromium.launch(
+            executable_path=executable_path, args=["--enable-unsafe-swiftshader"]
+        )
         for command, base in apps:
             with server(command, base):
                 smoke(browser, base)

@@ -33,8 +33,8 @@ export function RealMap({
   }, []);
 
   useEffect(() => {
-    crimeMapRef.current?.applyFilters({ types: Array.from(activeTypes), period });
-  }, [activeTypes, period]);
+    crimeMapRef.current?.applyFilters({ types: Array.from(activeTypes), periods: Array.from(activeTimes), period });
+  }, [activeTypes, activeTimes, period]);
 
   useEffect(() => {
     const map = crimeMapRef.current;

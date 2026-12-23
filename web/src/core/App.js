@@ -33,6 +33,8 @@ export class App {
         let latest;
         document.addEventListener('heatmap:loaded', ({ detail }) => {
             latest = detail;
+            const center = this.crimeMap.getMap().getCenter();
+            this.riskAnalyzer.analyze(center.lat, center.lng);
             this._renderDataSourceInfo(detail, summary);
         });
         heatmapLoader.loadSummary().then((data) => {
@@ -44,6 +46,7 @@ export class App {
         // 2. Filtros
         this.filterSystem = new FilterSystem();
         this.filterSystem.init();
+        this._region = 'all';
 
         // 3. Alert System (necessário antes do LayerManager)
         this.alertSystem = new AlertSystem();
@@ -64,14 +67,22 @@ export class App {
         this.hudController.init();
 
         // 7. Análise inicial
-        this.riskAnalyzer.analyze(SP_CENTER[0], SP_CENTER[1], this.filterSystem.getActiveFilters());
+        this.riskAnalyzer.analyze(...SP_CENTER);
 
         // 8. Wiring: filtros → mapa + analisador
         document.addEventListener('filters:changed', (e) => {
             const filters = e.detail;
             this.crimeMap.applyFilters(filters);
-            const center = this.crimeMap.getMap().getCenter();
-            this.riskAnalyzer.analyze(center.lat, center.lng, filters);
+            if (filters.region !== this._region) {
+                this._region = filters.region;
+                const centers = {
+                    se: [-23.5503, -46.634], republica: [-23.543, -46.642],
+                    luz: [-23.5355, -46.6345], paulista: [-23.561, -46.656],
+                    liberdade: [-23.5576, -46.6348], 'bela-vista': [-23.56, -46.646],
+                    consolacao: [-23.552, -46.660], anhangabau: [-23.546, -46.638],
+                };
+                this.crimeMap.getMap().panTo(centers[filters.region] ?? SP_CENTER);
+            }
 
             // Auto-ativar camada de iluminação quando noite/madrugada
             if (filters.period === 'noite' || filters.period === 'madrugada') {
@@ -90,7 +101,7 @@ export class App {
         // 9. Wiring: movimento do mapa → analisador de risco
         document.addEventListener('map:moved', (e) => {
             const { lat, lng } = e.detail;
-            this.riskAnalyzer.analyze(lat, lng, this.filterSystem.getActiveFilters());
+            this.riskAnalyzer.analyze(lat, lng);
         });
     }
 
@@ -98,9 +109,12 @@ export class App {
         const ctx = document.getElementById('context-text');
         if (!ctx || heatResult.source === 'stale') return;
         ctx.dataset.heatmapSource = heatResult.source;
+        document.getElementById('map-source').textContent = heatResult.source === 'real' ? 'SSP-SP' : 'DEMO';
         const type = heatResult.crimeType === 'all' ? 'todos os tipos' : heatResult.crimeType;
         const period = heatResult.period === 'all' ? 'todos os períodos' : heatResult.period;
-        const slice = `${type} · ${period}`;
+        const slice = `${type} · ${period}` +
+            (heatResult.composite ? ' · máximo das fatias' : '') +
+            (heatResult.fallback ? ' · filtro indisponível' : '');
 
         if (heatResult.source === 'real' && summary) {
             const total = summary.total_incidents?.toLocaleString('pt-BR') ?? heatResult.count;

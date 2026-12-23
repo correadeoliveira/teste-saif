@@ -55,15 +55,15 @@
             <div class="hud-center">
                 <div class="threat-indicator">
                     <span class="label">NÍVEL DE RISCO:</span>
-                    <div id="threat-badge" class="threat-badge medium">
-                        <span id="threat-level">MÉDIO</span>
+                    <div id="threat-badge" class="threat-badge unknown">
+                        <span id="threat-level">SEM DADOS</span>
                     </div>
                 </div>
             </div>
             <div class="hud-right">
                 <div class="clock-display" id="clock">00:00:00</div>
                 <div class="conn-status">
-                    <span class="dot blink"></span> ONLINE
+                    <span class="dot blink"></span> <span id="map-source">CARREGANDO</span>
                 </div>
                 <button id="mobile-panel-btn" class="mobile-only-btn">☰</button>
             </div>
@@ -112,7 +112,7 @@
                     </div>
 
                     <div class="filter-group">
-                        <span class="filter-label">Bairro</span>
+                        <span class="filter-label">Centralizar no bairro</span>
                         <select id="filter-region" class="crt-select" data-filter="region">
                             <option value="all">Toda a região</option>
                             <option value="se">Sé / Catedral</option>
@@ -141,35 +141,35 @@
                         <div class="layer-toggle active" data-layer="safepoints">
                             <div class="layer-label">
                                 <span class="layer-icon">◉</span>
-                                Safe Points 24h
+                                Pontos de apoio · demo
                             </div>
                             <div class="toggle-switch"></div>
                         </div>
                         <div class="layer-toggle" data-layer="flow">
                             <div class="layer-label">
                                 <span class="layer-icon">∿</span>
-                                Fluxo de Pessoas
+                                Fluxo de Pessoas · demo
                             </div>
                             <div class="toggle-switch"></div>
                         </div>
                         <div class="layer-toggle" data-layer="lighting">
                             <div class="layer-label">
                                 <span class="layer-icon">◎</span>
-                                Iluminação Noturna
+                                Iluminação Noturna · demo
                             </div>
                             <div class="toggle-switch"></div>
                         </div>
                         <div class="layer-toggle active" data-layer="transport">
                             <div class="layer-label">
                                 <span class="layer-icon">⊠</span>
-                                Transporte Público
+                                Transporte Público · demo
                             </div>
                             <div class="toggle-switch"></div>
                         </div>
                         <div class="layer-toggle" data-layer="routes">
                             <div class="layer-label">
                                 <span class="layer-icon">→</span>
-                                Rotas Seguras
+                                Rotas · demo
                             </div>
                             <div class="toggle-switch"></div>
                         </div>
@@ -181,15 +181,12 @@
                     <h3 class="section-title">ANÁLISE DE RISCO DA REGIÃO</h3>
                     <div id="risk-card" class="risk-card">
                         <div class="risk-level-row">
-                            <span class="risk-level-label">Risco Geral</span>
-                            <span id="risk-level-badge" class="risk-level-value medium">MÉDIO</span>
+                            <span class="risk-level-label">Intensidade local</span>
+                            <span id="risk-level-badge" class="risk-level-value">SEM DADOS</span>
                         </div>
                         <div class="risk-groups">
-                            <div class="group-label">Grupos mais afetados</div>
-                            <div id="risk-group-tags" class="group-tags">
-                                <span class="risk-tag">Pedestres</span>
-                                <span class="risk-tag">Idosos</span>
-                            </div>
+                            <div class="group-label">Amostra mais próxima</div>
+                            <div id="risk-group-tags" class="group-tags"></div>
                         </div>
                         <p id="risk-narrative" class="risk-narrative">Analisando dados da região...</p>
                     </div>
@@ -197,7 +194,7 @@
 
                 <!-- INFORMAÇÕES DA REGIÃO -->
                 <div class="panel-section">
-                    <h3 class="section-title">INFORMAÇÕES DA REGIÃO</h3>
+                    <h3 class="section-title">REGIÃO · PONTOS SIMULADOS</h3>
                     <div class="info-rows">
                         <div class="data-row">
                             <span class="d-label">LAT</span>
@@ -220,7 +217,7 @@
 
                 <!-- FEED DE ALERTAS -->
                 <div class="panel-section">
-                    <h3 class="section-title">FEED DE ALERTAS</h3>
+                    <h3 class="section-title">ALERTAS · SIMULAÇÃO</h3>
                     <div id="alerts-feed" class="alerts-feed"></div>
                 </div>
 

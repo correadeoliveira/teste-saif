@@ -1,6 +1,8 @@
+import { riskCuts } from '../../../shared/web/risk.js';
+import { loadSelection } from '../../../shared/web/heatmap-loader.js';
 import { logHeatmap } from '../../../shared/web/telemetry.js';
 import { SP_CENTER, DEFAULT_ZOOM, crimeHeatData, crimesByType } from '../data/MockData.js';
-import { heatmapLoader, HeatmapLoader } from '../data/HeatmapLoader.js';
+import { heatmapLoader } from '../data/HeatmapLoader.js';
 import { RouteManager } from './RouteManager.js';
 import { MarkerManager } from './MarkerManager.js';
 import { FlowLayer } from './FlowLayer.js';
@@ -33,7 +35,7 @@ export class CrimeMap {
 
         createLocalBasemap(L, { labels: false }).addTo(this.map);
 
-        this.heatLayer = L.heatLayer(crimeHeatData, {
+        this.heatLayer = L.heatLayer([], {
             radius: 30,
             blur: 25,
             maxZoom: 17,
@@ -63,34 +65,29 @@ export class CrimeMap {
 
     getMap() { return this.map; }
 
-    /**
-     * Carrega o heatmap real gerado pelo pipeline Python e atualiza o layer.
-     * Faz fallback silencioso no mock se o JSON não estiver disponível
-     * (ex: rodando sem ter executado `python scripts/run_pipeline.py`).
-     *
-     * @param {string} crimeType  'all' | 'furto' | 'roubo' | 'outros'
-     * @returns {Promise<{count:number, source:'real'|'mock'}>}
-     */
-    async loadRealHeatmap(requestedType = 'all', requestedPeriod = 'all') {
-        const typeKey = HeatmapLoader.slicesAvailableFor(requestedType) ? requestedType : 'all';
-        const periodKey = HeatmapLoader.periodsAvailableFor(requestedPeriod) ? requestedPeriod : 'all';
-        const datasetKey = `real:${typeKey}:${periodKey}`;
+    async loadRealHeatmap(types = 'all', periods = 'all') {
+        const datasetKey = JSON.stringify([types, periods]);
         const seq = ++this._loadSeq;
         if (datasetKey === this._currentDatasetKey) return this._heatmapResult;
         const started = performance.now();
         try {
-            const { points, count, crimeType, period } = await this._heatmapLoader.loadPoints(typeKey, periodKey);
+            const { points, count, crimeType, period, fallback, composite } =
+                await loadSelection(this._heatmapLoader, types, periods);
             if (seq !== this._loadSeq) return { count, source: 'stale' };
             this.heatLayer.setLatLngs(points);
-            this._currentDatasetKey = `real:${crimeType}:${period}`;
-            this._heatmapResult = { count, crimeType, period, source: 'real' };
-            logHeatmap('static', count, performance.now() - started, crimeType !== typeKey || period !== periodKey);
+            this.samples = points;
+            this.cuts = riskCuts(points);
+            this._currentDatasetKey = fallback ? null : datasetKey;
+            this._heatmapResult = { count, crimeType, period, fallback, composite, source: 'real' };
+            logHeatmap('static', count, performance.now() - started, fallback);
             document.dispatchEvent(new CustomEvent('heatmap:loaded', { detail: this._heatmapResult }));
             return this._heatmapResult;
         } catch {
             if (seq !== this._loadSeq) return { count: 0, source: 'stale' };
             const points = this._mockHeatData(this._activeFilters);
             this.heatLayer.setLatLngs(points);
+            this.samples = points;
+            this.cuts = riskCuts(points);
             this._currentDatasetKey = 'mock:all';
 
             const detail = { count: points.length, crimeType: 'all', period: 'all', source: 'mock' };
@@ -111,9 +108,7 @@ export class CrimeMap {
     }
 
     _rebuildHeatmap(filters) {
-        const { types, period } = filters;
-        const type = types?.length === 1 ? types[0] : 'all';
-        void this.loadRealHeatmap(type, period);
+        void this.loadRealHeatmap(filters.types, filters.periods ?? filters.period);
     }
 
     _mockHeatData(filters) {
@@ -122,7 +117,8 @@ export class CrimeMap {
         const activeTypes = (types && types.length > 0) ? types : allTypes;
         const filtered = crimesByType.filter(c => {
             const typeOk = activeTypes.includes(c.type);
-            const periodOk = (!period || period === 'all') ? true : c.time === period;
+            const periodOk = filters.periods?.length ? filters.periods.includes(c.time)
+                : !period || period === 'all' || c.time === period;
             return typeOk && periodOk;
         });
 
@@ -173,7 +169,7 @@ export class CrimeMap {
         if (!badge || !text) return;
         badge.className = `threat-badge ${level}`;
         const labels = { low: 'BAIXO', medium: 'MÉDIO', high: 'ALTO', critical: 'CRÍTICO' };
-        text.textContent = labels[level] || 'MÉDIO';
+        text.textContent = labels[level] || 'SEM DADOS';
     }
 
     updateRegionName(lat, lng) {
