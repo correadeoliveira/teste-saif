@@ -54,7 +54,19 @@ O pipeline Python publica o heatmap e o resumo depois de validar os
 artefatos. Os clientes web compartilham o loader em `shared/web/` e exibem
 a fatia carregada. No mobile, o mapa usa Supabase, JSON estático ou cache
 verificado antes da demonstração. A avaliação GPS usa fontes reais, e a
-verificação IMU executa o modelo de demonstração empacotado no Expo.
+análise IMU executa em memória a referência de movimento empacotada no Expo.
+
+O app funciona sem cadastro. O uso habitual é a referência presumida e
+o modelo distribuído usa dados sintéticos. O treino continua na CLI.
+Somente a coleta experimental explícita grava o sinal no aparelho.
+O envio de relatos internos usa uma fila local e identificadores de
+deduplicação, sem sessão de autenticação. Para habilitá-lo, aplique
+as [migrations](supabase/README.md) antes de atualizar o cliente.
+
+A base local de 2026 abrange janeiro a abril e inclui 48.342 BOs no
+recorte geográfico de São Paulo e arredores. O heatmap histórico mostra
+incidência relativa. Consulte a [avaliação temporal](pipeline/README.md)
+e a [referência visual CRT](DESIGN.md).
 
 ## Qualidade
 

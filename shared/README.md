@@ -19,13 +19,26 @@ shared/
 └── behavior/
 ```
 
+### `behavior/motion_model.json`
+
+Referência stateless usada no app. O contrato tem `type: motion_baseline`,
+`version: 2.0.0`, `evaluation_mode`, configuração de janela, `feature_names`
+e `contexts`. Cada contexto possui vetores `center` e `scale` na ordem das
+seis features do acelerômetro e um `threshold` de distância. O campo opcional
+`gyro_rms` traz o centro e a escala do RMS do giroscópio, aplicado quando a
+janela tem pelo menos 70% de cobertura. O app também lê o formato 1.0.0 com
+três features de magnitude. O `evaluation_mode` registra se a
+referência vem de simulação ou de uso habitual capturado. O CLI gera a
+cópia mobile e `motion_parity_fixture.json` com amostras sintéticas e resultados
+esperados com e sem giroscópio, em rotação e em sinal zerado.
+
 ### `behavior/model.json`
 
-Contrato do baseline de reconhecimento comportamental (não é heatmap):
+Contrato da regressão logística legada.
 
 ```json
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "logistic_regression",
   "feature_names": ["ax_mean", "...", "sma_accel"],
   "scaler": { "mean": [], "scale": [] },
@@ -40,6 +53,22 @@ Contrato do baseline de reconhecimento comportamental (não é heatmap):
 ```
 
 Gerado por `make -C pipeline/behavior export-model`. O heatmap KDE **não** escreve nesta pasta.
+`feature_names` pode conter um subconjunto das features conhecidas pelo
+cliente. Os vetores `scaler.mean`, `scaler.scale` e `coef` seguem a ordem
+e o tamanho dessa lista.
+
+### Capturas IMU para treino
+
+O app exporta um par local `<sessão>.jsonl` e `<sessão>.meta.json`. O contrato
+v2 usa `t` para o tempo relativo em ms, `ax/ay/az` em m/s² e `gx/gy/gz`
+em rad/s. `seq` preserva a ordem de aquisição, `clock` indica a origem de
+tempo, `delivery_ms` mede a entrega ao JavaScript e `gyro_age_ms` informa
+a idade da leitura associada. `gyro_age_ms: null` indica que nenhum valor
+válido foi associado. O manifesto documenta origem, unidades e qualidade
+da sessão. `motion_label` registra `normal_presumed`, `normal_reviewed`
+ou `atypical`. `motion_context` registra o contexto de uso de uma sessão
+anotada. O importador calcula o SHA-256 para rastrear cada janela até seu
+JSONL. Consulte a [coleta IMU](../pipeline/behavior/README.md).
 
 ## Contratos (não quebre sem bump de versão)
 
@@ -55,12 +84,16 @@ legíveis e são substituídos no primeiro `update` com a versão atual.
 
 ```json
 {
-  "meta":   { "generator": "saifen_pipeline", "generated_at": "...", "version": "0.1.0",
+  "meta":   { "generator": "saifen_pipeline", "generated_at": "...", "version": "0.5.0",
               "crime_type": "all|furto|roubo|outros", "period": "all|..." },
-  "count":  10000,
+  "count":  5000,
   "points": [[lat, lng, weight∈[0,1]], ...]
 }
 ```
+
+Os pesos das fatias são relativos ao próprio recorte. A seleção múltipla
+no mapa mostra o máximo por coordenada, identificado como composição.
+A quantidade de pontos é o tamanho da amostra de visualização.
 
 ### `heatmap_grid.geojson`
 
@@ -68,7 +101,7 @@ legíveis e são substituídos no primeiro `update` com a versão atual.
 {
   "type": "FeatureCollection",
   "bbox": [min_lng, min_lat, max_lng, max_lat],
-  "metadata": { "grid_size": 200, "n_points": 57497, "bandwidth": 0.045 },
+  "metadata": { "grid_size": 200, "n_points": 48342, "bandwidth": 250.0 },
   "features": [
     { "type": "Feature",
       "properties": { "density": 0.87 },
@@ -82,10 +115,10 @@ legíveis e são substituídos no primeiro `update` com a versão atual.
 ```json
 {
   "meta": { ... },
-  "total_incidents": 57497,
-  "by_crime_type": { "furto": 29403, "roubo": 19357, "outros": 8737 },
+  "total_incidents": 48342,
+  "by_crime_type": { "furto": 28533, "roubo": 19101, "outros": 708 },
   "by_period":     { "manha": ..., "tarde": ..., "noite": ..., "madrugada": ... },
-  "top_neighborhoods": { "PINHEIROS": 2206, ... },
+  "top_neighborhoods": { "PINHEIROS": 2043, ... },
   "top_phone_brands": { "Apple": 23838, ... },
   "date_range": { "min": "...", "max": "..." },
   "bbox": [...]

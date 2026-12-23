@@ -110,9 +110,16 @@ Esta referência parte da interface em `44d58eb`, revisão anterior ao trabalho 
 - **Filtros React.** A gaveta acessível a partir do mapa reutiliza os controles da aba STATS. Chips de contorno têm altura mínima de 32 px e usam losango vazado no estado inativo e cheio no ativo. O botão de salvar confirma a persistência local. [Filtros e chips](src/app/App.tsx)
 - **Legenda React.** Cabeçalho recolhível, identificação da fatia, rampa proporcional, quatro faixas com limites numéricos, contagem e mediana. [RiskLegend](src/app/App.tsx)
 - **Inspeção do mapa React.** Com **HEAT** ativo, o toque abre um popup que identifica a fatia carregada. Quando há uma amostra a até 500 m, a leitura inclui seu peso relativo e sua distância até o ponto tocado. [Inspeção](src/map/CrimeMap.js)
-- **Questionário React.** Uma tela rolável agrupa o conteúdo em seções expansíveis. Opções selecionadas usam borda e fundo âmbar. Ações de pular e avançar pertencem ao rodapé do fluxo. [Questionário](src/app/components/Questionnaire.tsx)
+- **Questionário React.** Uma tela rolável agrupa o conteúdo em seções expansíveis. Opções selecionadas usam borda e fundo âmbar. O rodapé reúne as ações de pular, concluir e baixar uma cópia opcional. [Questionário](src/app/components/Questionnaire.tsx)
 - **HUD e gaveta HTML/JS.** O HUD reúne marca e estado do sistema. A gaveta organiza camadas e filtros. Contadores, contexto e alertas têm áreas próprias. [Estrutura](web/index.html) · [Estilo CRT](web/style.css)
 - **Botão e HUD Expo.** `CrtButton` define os estados normal, pressionado, desabilitado e de ação crítica. `Hud` reúne título e linhas de status dentro de uma moldura fina. O botão **PÂNICO** mantém sua posição e cor próprias. [CrtButton e Hud](mobile/src/components/Crt.tsx) · [Pânico](mobile/src/components/PanicButton.tsx)
+
+## Dados, origem e estados
+
+- Preserve a legenda no mapa e o painel de contexto no HTML/JS. Indique a fatia efetiva, a composição pelo maior peso ou a ampliação de um filtro indisponível. A ausência de amostra tem texto próprio.
+- Mantenha a distinção entre a base histórica, a demonstração e os pontos desta sessão. Identifique contatos, alertas, horários e camadas simulados no próprio controle ou marcador.
+- Na lista de pontos, indique de onde vem a distância e permita solicitar a localização. Mensagens de validação aparecem junto ao campo ou ação correspondente.
+- No Expo, use o HUD existente para a origem do mapa e a permissão de alertas. O relato interno distingue pendência de envio e confirmação do servidor.
 
 ## Do's and Don'ts
 

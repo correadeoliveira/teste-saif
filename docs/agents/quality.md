@@ -31,6 +31,8 @@ npm run typecheck
 npm test
 npm run test:parity
 npm run lint
+npx --yes expo-doctor@1.20.4
+npx expo export --platform ios --platform android --output-dir /tmp/saifen-expo-export
 ```
 
 A paridade compara a fixture sintética Python com as features e o score
@@ -56,8 +58,11 @@ ruff check --select E,F .
 pytest -q
 ```
 
-O runner IMU também regenera uma demonstração e publica métricas por sessão
-no resumo do GitHub Actions.
+O runner IMU regenera os dois modelos de demonstração e verifica a paridade
+TypeScript sobre as fixtures recém-geradas no mesmo job. A cobertura inclui
+rotação, ausência de giroscópio, sinal zerado e importação de coletas vazias.
+A exportação Expo valida os bundles. Cadência real, permissões e alertas
+em segundo plano requerem uma rodada separada em aparelho físico.
 
 ## Supabase
 
@@ -66,8 +71,10 @@ python3 supabase/tests/check_sql.py
 ```
 
 O [CI SQL](../../.github/workflows/supabase-ci.yml) também executa as
-migrations, os checks de RPC e a verificação do limite por dispositivo com
-chamadas concorrentes em PostGIS temporário. As migrations de staging e
+migrations e os testes de permissões, publicação atômica e reenvios.
+No PostGIS temporário, duas chamadas simultâneas para o mesmo evento
+devem devolver um único recibo. Para eventos distintos do mesmo aparelho,
+uma das duas deve receber `rate_limited`. As migrations de staging e
 produção rodam pelo workflow manual do repositório.
 
 ## Publicação e diagnóstico
