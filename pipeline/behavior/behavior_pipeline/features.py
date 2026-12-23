@@ -6,11 +6,13 @@ import pandas as pd
 from behavior_pipeline.config import (
     AXES,
     FEATURE_NAMES,
+    MIN_WINDOW_COVERAGE,
     STATS,
     TARGET_HZ,
     WINDOW_MS,
     WINDOW_OVERLAP,
 )
+from behavior_pipeline.quality import continuous_segments
 
 
 def resample_df(df: pd.DataFrame, target_hz: int = TARGET_HZ) -> pd.DataFrame:
@@ -22,11 +24,14 @@ def resample_df(df: pd.DataFrame, target_hz: int = TARGET_HZ) -> pd.DataFrame:
     if t1 <= t0:
         return d.reset_index(drop=True)
     dt = 1000.0 / target_hz
-    grid = np.arange(t0, t1 + 1e-9, dt)
+    steps = int(np.floor((t1 - t0) / dt + 1e-9))
+    grid = t0 + np.arange(steps + 1) * dt
     out = {"t": grid}
     t_src = d["t"].to_numpy(dtype=float)
     for col in ("ax", "ay", "az", "gx", "gy", "gz"):
         out[col] = np.interp(grid, t_src, d[col].to_numpy(dtype=float))
+    if "gyro_age_ms" in d:
+        out["gyro_age_ms"] = np.interp(grid, t_src, d["gyro_age_ms"].to_numpy(dtype=float))
     return pd.DataFrame(out)
 
 
@@ -71,11 +76,24 @@ def window_frames(
     window_ms: int = WINDOW_MS,
     overlap: float = WINDOW_OVERLAP,
     target_hz: int = TARGET_HZ,
+    *,
+    require_gyro: bool = False,
 ) -> list[pd.DataFrame]:
-    rs = resample_df(df, target_hz)
-    win_n = max(1, int(round((window_ms / 1000.0) * target_hz)))
-    hop_n = max(1, int(round(win_n * (1.0 - overlap))))
+    win_n = max(1, int(np.floor(window_ms / 1000.0 * target_hz + 0.5)))
+    hop_n = max(1, int(np.floor(win_n * (1.0 - overlap) + 0.5)))
+    min_samples = int(np.ceil(win_n * MIN_WINDOW_COVERAGE))
     frames: list[pd.DataFrame] = []
-    for i in range(0, len(rs) - win_n + 1, hop_n):
-        frames.append(rs.iloc[i : i + win_n].reset_index(drop=True))
+    for segment in continuous_segments(df, target_hz, require_gyro):
+        rs = resample_df(segment, target_hz)
+        times = segment["t"].to_numpy()
+        grid = rs["t"].to_numpy()
+        for i in range(0, len(rs) - win_n + 1, hop_n):
+            end = i + win_n
+            first = np.searchsorted(times, grid[i] - 1e-6, side="left")
+            last = np.searchsorted(times, grid[end - 1] + 1e-6, side="right")
+            if last - first < min_samples:
+                continue
+            frame = rs.iloc[i:end].reset_index(drop=True)
+            frame.attrs["observed_samples"] = int(last - first)
+            frames.append(frame)
     return frames

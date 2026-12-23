@@ -64,7 +64,8 @@ export type VerifyResult = {
 export function verifySession(samples: ImuSample[], model: BehaviorModel | null): VerifyResult {
     const t0 = Date.now();
     if (!validateModel(model)) return { status: "unavailable", reason: "invalid_model", latency_ms: 0 };
-    const windows = windowSamples(samples, model.window_ms, model.overlap, model.sample_rate_hz);
+    const requiresGyro = model.feature_names.some((name) => name.startsWith("g"));
+    const windows = windowSamples(samples, model.window_ms, model.overlap, model.sample_rate_hz, requiresGyro);
     const scores = windows.map((w) =>
         decisionScore(extractWindowFeatures(w, model.feature_names), model)
     );

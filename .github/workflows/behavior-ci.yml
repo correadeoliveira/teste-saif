@@ -7,6 +7,13 @@ on:
       - "shared/behavior/**"
       - "shared/schema/behavior_model.schema.json"
       - "mobile/assets/behavior/model.json"
+      - "mobile/assets/behavior/motion_model.json"
+      - "mobile/src/services/features.ts"
+      - "mobile/src/services/imuQuality.ts"
+      - "mobile/src/services/inference.ts"
+      - "mobile/src/services/motion.ts"
+      - "mobile/src/services/types.ts"
+      - "mobile/scripts/parity-check.cjs"
       - "tools/pipeline-summary.py"
       - ".github/workflows/behavior-ci.yml"
   pull_request:
@@ -38,4 +45,16 @@ jobs:
           python -m behavior_pipeline train
           python -m behavior_pipeline evaluate
           python -m behavior_pipeline export-model
+          python -m behavior_pipeline train-motion --demo --bundle
           python ../../tools/pipeline-summary.py behavior >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: mobile/package-lock.json
+      - name: Check TypeScript against freshly generated Python fixtures
+        working-directory: mobile
+        run: |
+          npm ci --no-audit --no-fund
+          npm run test:parity

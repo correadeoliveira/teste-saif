@@ -1,0 +1,64 @@
+{
+  "type": "motion_baseline",
+  "version": "2.0.0",
+  "evaluation_mode": "synthetic_demo",
+  "window_ms": 2000,
+  "overlap": 0.5,
+  "sample_rate_hz": 50,
+  "feature_names": [
+    "magnitude_mean",
+    "magnitude_std",
+    "magnitude_delta_rms",
+    "vector_energy",
+    "vector_jerk_rms",
+    "periodicity"
+  ],
+  "contexts": {
+    "stationary": {
+      "center": [
+        9.807511456346635,
+        0.034504474076600004,
+        0.0075940878696003355,
+        0.0011917198166352199,
+        0.3797043934800168,
+        0.08173498618211691
+      ],
+      "scale": [
+        0.1,
+        0.07,
+        0.04,
+        0.1,
+        2.0,
+        0.2
+      ],
+      "gyro_rms": {
+        "center": 0.008581449223167135,
+        "scale": 0.05
+      },
+      "threshold": 1.0
+    },
+    "walking": {
+      "center": [
+        9.808514021222754,
+        0.51202190149665,
+        0.11588933463791817,
+        0.26251716932891017,
+        5.794466731895909,
+        0.7098241844477936
+      ],
+      "scale": [
+        0.1,
+        0.07,
+        0.04,
+        0.1,
+        2.0,
+        0.2
+      ],
+      "gyro_rms": {
+        "center": 0.12841114591092878,
+        "scale": 0.05
+      },
+      "threshold": 1.0
+    }
+  }
+}

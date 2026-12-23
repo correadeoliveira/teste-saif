@@ -5,7 +5,12 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from behavior_pipeline.config import FEATURE_NAMES, LABEL_NEGATIVE, LABEL_POSITIVE
+from behavior_pipeline.config import (
+    DEMO_FEATURE_BUDGET,
+    FEATURE_NAMES,
+    LABEL_NEGATIVE,
+    LABEL_POSITIVE,
+)
 from behavior_pipeline.generate import generate_demo
 from behavior_pipeline.preprocess import build_windows, preprocess
 from behavior_pipeline.split import assert_no_session_leakage, session_level_split
@@ -48,9 +53,15 @@ def test_preprocess_and_train(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     model = train_from_windows(windows)
     validate_model(model)
     assert model["type"] == "logistic_regression"
-    assert len(model["coef"]) == len(FEATURE_NAMES)
-    assert len(model["scaler"]["mean"]) == len(FEATURE_NAMES)
+    assert len(model["feature_names"]) == DEMO_FEATURE_BUDGET
+    assert all(not name.startswith("g") for name in model["feature_names"])
+    assert len(model["coef"]) == DEMO_FEATURE_BUDGET
+    assert len(model["scaler"]["mean"]) == DEMO_FEATURE_BUDGET
+    full = evaluate(windows, train_from_windows(windows, compact_demo=False))
     metrics = evaluate(windows, model)
+    assert metrics["validation"]["far"] <= full["validation"]["far"]
+    assert metrics["validation"]["frr"] <= full["validation"]["frr"]
+    assert metrics["validation"]["auc"] >= full["validation"]["auc"]
     assert metrics["train"]["n_windows"] > 0
     path = preprocess(raw)
     assert path.exists()

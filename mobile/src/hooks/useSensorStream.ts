@@ -1,76 +1,115 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useFocusEffect } from "@react-navigation/native";
+import { AppState } from "react-native";
 
 import { startSensorStream, sensorsAvailable } from "../services/sensors";
 import type { ImuSample } from "../services/types";
 import { DEFAULT_CAPTURE_MS } from "../services/types";
+import { logImuDiscard } from "../services/telemetry";
 
 export type StreamStatus = "idle" | "running" | "unavailable";
 
-export function useSensorStream(opts?: { durationMs?: number; onComplete?: (samples: ImuSample[]) => void }) {
+export function useSensorStream(opts?: {
+    durationMs?: number;
+    useGyroscope?: boolean;
+    onComplete?: (samples: ImuSample[]) => void;
+}) {
     const durationMs = opts?.durationMs ?? DEFAULT_CAPTURE_MS;
+    const useGyroscope = opts?.useGyroscope ?? true;
     const [status, setStatus] = useState<StreamStatus>("idle");
-    const [samples, setSamples] = useState<ImuSample[]>([]);
+    const [count, setCount] = useState(0);
     const [live, setLive] = useState<ImuSample | null>(null);
     const [elapsedMs, setElapsedMs] = useState(0);
     const unsub = useRef<null | (() => void)>(null);
     const buffer = useRef<ImuSample[]>([]);
     const startedAt = useRef<number>(0);
+    const generation = useRef(0);
     const onCompleteRef = useRef(opts?.onComplete);
 
     useEffect(() => {
         onCompleteRef.current = opts?.onComplete;
     }, [opts?.onComplete]);
 
-    const stop = useCallback(() => {
-        unsub.current?.();
+    const stop = useCallback((reason: "cancelled" | "interrupted" | "completed" = "cancelled") => {
+        generation.current++;
+        if (!unsub.current) return;
+        unsub.current();
         unsub.current = null;
+        if (reason !== "completed") logImuDiscard(reason, buffer.current.length);
+        setCount(buffer.current.length);
+        setLive(null);
+        buffer.current = [];
         setStatus("idle");
-        setElapsedMs(Date.now() - startedAt.current);
+        setElapsedMs(performance.now() - startedAt.current);
     }, []);
 
     const start = useCallback(async () => {
-        const avail = await sensorsAvailable();
+        const id = ++generation.current;
+        const avail = await sensorsAvailable(useGyroscope);
+        if (generation.current !== id) return false;
         if (!avail.accel) {
+            logImuDiscard("unavailable", 0);
             setStatus("unavailable");
             return false;
         }
         buffer.current = [];
-        setSamples([]);
+        setCount(0);
         setLive(null);
-        startedAt.current = Date.now();
+        startedAt.current = performance.now();
         setElapsedMs(0);
-        setStatus("running");
-        unsub.current = await startSensorStream((sample) => {
-            buffer.current.push(sample);
-            setLive(sample);
-            setSamples(buffer.current.slice());
-            setElapsedMs(Date.now() - startedAt.current);
-        });
-        return true;
-    }, []);
+        try {
+            const cleanup = await startSensorStream((sample) => {
+                if (generation.current === id) buffer.current.push(sample);
+            }, avail.gyro);
+            if (generation.current !== id) {
+                cleanup();
+                return false;
+            }
+            unsub.current?.();
+            unsub.current = cleanup;
+            setStatus("running");
+            return true;
+        } catch {
+            if (generation.current === id) {
+                logImuDiscard("unavailable", 0);
+                setStatus("unavailable");
+            }
+            return false;
+        }
+    }, [useGyroscope]);
 
     useEffect(() => {
         if (status !== "running") return;
         const id = setInterval(() => {
-            const elapsed = Date.now() - startedAt.current;
+            if (!unsub.current) return;
+            const elapsed = performance.now() - startedAt.current;
             setElapsedMs(elapsed);
+            setCount(buffer.current.length);
+            setLive(buffer.current.at(-1) ?? null);
             if (elapsed >= durationMs) {
-                const captured = buffer.current.slice();
-                stop();
+                const captured = buffer.current;
+                stop("completed");
                 onCompleteRef.current?.(captured);
             }
         }, 100);
         return () => clearInterval(id);
     }, [status, durationMs, stop]);
 
-    useEffect(() => () => unsub.current?.(), []);
+    useFocusEffect(useCallback(() => {
+        const subscription = AppState.addEventListener("change", (state) => {
+            if (state !== "active") stop("interrupted");
+        });
+        return () => {
+            subscription.remove();
+            stop("interrupted");
+        };
+    }, [stop]));
 
     return {
         status,
-        samples,
         live,
         elapsedMs,
-        count: samples.length,
+        count,
         start,
         stop,
     };

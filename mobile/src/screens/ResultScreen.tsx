@@ -1,12 +1,11 @@
-import React, { useMemo, useEffect } from "react";
+import React from "react";
 import { Text, View } from "react-native";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 
 import { CrtButton, Hud, screenStyles } from "../components/Crt";
 import type { SensorsNav, SensorsStackParamList } from "../navigation/types";
-import { verifySession } from "../services/inference";
-import { logOperation } from "../services/telemetry";
-import { loadBundledModel } from "../services/modelLoader";
+import { MOTION_CONTEXT_NAMES } from "../services/motion";
+import { loadMotionModel } from "../services/modelLoader";
 
 type Nav = SensorsNav<"Result">;
 type R = RouteProp<SensorsStackParamList, "Result">;
@@ -14,28 +13,36 @@ type R = RouteProp<SensorsStackParamList, "Result">;
 export function ResultScreen() {
     const nav = useNavigation<Nav>();
     const { params } = useRoute<R>();
-    const samples = useMemo(() => params?.samples ?? [], [params?.samples]);
-    const model = loadBundledModel();
-    const result = useMemo(() => verifySession(samples, model), [samples, model]);
-    useEffect(() => {
-        logOperation("imu_verify", result.status === "ok" ? "ok" : "unavailable", {
-            durationMs: result.latency_ms,
-            count: result.status === "ok" ? result.n_windows : 0,
-        });
-    }, [result]);
+    const model = loadMotionModel();
+    const result = params?.result ?? { status: "model_unavailable", n_windows: 0 };
+    const scored = result.status === "expected" || result.status === "atypical";
+
+    const title = {
+        expected: "MOVIMENTO ESPERADO",
+        atypical: "MOVIMENTO ATÍPICO",
+        insufficient_signal: "SINAL INSUFICIENTE",
+        model_unavailable: "REFERÊNCIA INDISPONÍVEL",
+    }[result.status];
 
     return (
         <View style={screenStyles.root}>
             <Text style={screenStyles.title}>RESULT</Text>
+            {params?.simulated || model?.evaluation_mode === "synthetic_demo" ? (
+                <Text style={screenStyles.dim}>
+                    {params?.simulated ? "Captura simulada" : "Referência demonstrativa"}
+                </Text>
+            ) : null}
             <Hud
-                title={result.status === "ok" ? (result.accept ? "ACCEPT" : "REJECT") : "INDISPONÍVEL"}
-                lines={result.status === "ok" ? [
-                    `score: ${result.score.toFixed(4)}  threshold: ${model?.threshold}`,
-                    `windows: ${result.n_windows}  latency: ${result.latency_ms}ms`,
-                    `samples: ${samples.length}`,
-                ] : [result.reason === "invalid_model" ? "Modelo indisponível" : "Captura insuficiente"]}
+                title={title}
+                lines={scored ? [
+                    `Referência mais próxima · ${MOTION_CONTEXT_NAMES[result.context]}`,
+                    `Desvio ${result.score.toFixed(2)} · limite 1,00`,
+                    `Janelas válidas · ${result.n_windows}`,
+                ] : [result.status === "insufficient_signal"
+                    ? `Janelas válidas · ${result.n_windows} de 2 necessárias`
+                    : "O modelo de movimento está indisponível."]}
             />
-            <CrtButton label="NOVA VERIFICATION" onPress={() => nav.navigate("Verification")} />
+            <CrtButton label="NOVA ANÁLISE" onPress={() => nav.replace("Collecting")} />
             <CrtButton label="MAPA" onPress={() => nav.navigate("Map")} />
         </View>
     );

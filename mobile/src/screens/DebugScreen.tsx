@@ -3,23 +3,21 @@ import { Text, View } from "react-native";
 
 import { CrtButton, Hud, screenStyles } from "../components/Crt";
 import { useSensorStream } from "../hooks/useSensorStream";
-import { FEATURE_NAMES } from "../services/features";
-import { verifySession } from "../services/inference";
-import { loadBundledModel, modelVersion } from "../services/modelLoader";
-import { generateSyntheticImu } from "../services/syntheticImu";
+import { analyzeMotion } from "../services/motion";
+import { loadMotionModel } from "../services/modelLoader";
+import { simulateWalking } from "../services/syntheticImu";
 import { DEFAULT_CAPTURE_MS, TARGET_HZ, WINDOW_MS } from "../services/types";
 import { effectiveHz } from "../services/imuMerge";
 
 export function DebugScreen() {
-    const model = loadBundledModel();
+    const model = loadMotionModel();
     const [lastScore, setLastScore] = useState<string>("—");
     const stream = useSensorStream({ durationMs: DEFAULT_CAPTURE_MS });
     const hz = effectiveHz(stream.count, Math.max(stream.elapsedMs, 1));
 
     const replay = () => {
-        const samples = generateSyntheticImu(DEFAULT_CAPTURE_MS, "genuine", TARGET_HZ, 7);
-        const r = verifySession(samples, model);
-        setLastScore(r.status === "unavailable" ? r.reason : `${r.score.toFixed(4)} accept=${r.accept} win=${r.n_windows} ${r.latency_ms}ms`);
+        const r = analyzeMotion(simulateWalking(), model);
+        setLastScore("score" in r ? `${r.status} ${r.score.toFixed(4)} win=${r.n_windows}` : r.status);
     };
 
     const liveLine = useMemo(() => {
@@ -34,12 +32,11 @@ export function DebugScreen() {
             <Hud
                 title="RUNTIME"
                 lines={[
-                    `model: ${modelVersion()}  type: ${model?.type ?? "—"}`,
-                    `target_hz: ${TARGET_HZ}  window_ms: ${WINDOW_MS}  features: ${FEATURE_NAMES.length}`,
+                    `model: ${model?.version ?? "—"}  type: ${model?.type ?? "—"}`,
+                    `target_hz: ${TARGET_HZ}  window_ms: ${WINDOW_MS}  features: ${model?.feature_names.length ?? 0}`,
                     `live_hz≈${hz.toFixed(1)}  samples: ${stream.count}`,
                     liveLine,
                     `last_score: ${lastScore}`,
-                    `threshold: ${model?.threshold ?? "—"}`,
                 ]}
             />
             <CrtButton

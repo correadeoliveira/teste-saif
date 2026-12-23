@@ -1,16 +1,15 @@
 import { Accelerometer, Gyroscope } from "expo-sensors";
 import { Platform } from "react-native";
 
-import { mergeAccelWithGyro } from "./imuMerge";
-import type { ImuSample, Vec3T } from "./types";
-import { UPDATE_INTERVAL_MS } from "./types";
+import { createImuCapture, sensorIntervalMs } from "./imuMerge";
+import type { ImuSample } from "./types";
 
 export type SensorUnsub = () => void;
 
-export async function sensorsAvailable(): Promise<{ accel: boolean; gyro: boolean }> {
+export async function sensorsAvailable(useGyroscope = true): Promise<{ accel: boolean; gyro: boolean }> {
     const [accel, gyro] = await Promise.all([
-        Accelerometer.isAvailableAsync(),
-        Gyroscope.isAvailableAsync(),
+        Accelerometer.isAvailableAsync().catch(() => false),
+        useGyroscope ? Gyroscope.isAvailableAsync().catch(() => false) : false,
     ]);
     return { accel, gyro };
 }
@@ -19,24 +18,35 @@ export async function sensorsAvailable(): Promise<{ accel: boolean; gyro: boolea
  * Stream IMU a ~50 Hz. Emite no tick do acelerômetro, anexando o último gyro.
  */
 export async function startSensorStream(
-    onSample: (sample: ImuSample) => void
+    onSample: (sample: ImuSample) => void,
+    useGyroscope = true
 ): Promise<SensorUnsub> {
-    Accelerometer.setUpdateInterval(UPDATE_INTERVAL_MS);
-    Gyroscope.setUpdateInterval(UPDATE_INTERVAL_MS);
+    const interval = sensorIntervalMs(Platform.OS);
+    Accelerometer.setUpdateInterval(interval);
+    const capture = createImuCapture();
+    let subG: ReturnType<typeof Gyroscope.addListener> | undefined;
+    if (useGyroscope) {
+        try {
+            Gyroscope.setUpdateInterval(interval);
+            subG = Gyroscope.addListener(capture.gyroscope);
+        } catch {
+            // A gyroscope registration failure still allows accelerometer inference.
+        }
+    }
+    try {
+        const subA = Accelerometer.addListener((measurement) => {
+            const sample = capture.accelerometer(measurement);
+            if (sample) onSample(sample);
+        });
 
-    let lastGyro: Vec3T | null = null;
-    const subG = Gyroscope.addListener(({ x, y, z }) => {
-        lastGyro = { t: Date.now(), x, y, z };
-    });
-    const subA = Accelerometer.addListener(({ x, y, z }) => {
-        const accel: Vec3T = { t: Date.now(), x, y, z };
-        onSample(mergeAccelWithGyro(accel, lastGyro));
-    });
-
-    return () => {
-        subA.remove();
-        subG.remove();
-    };
+        return () => {
+            subA.remove();
+            subG?.remove();
+        };
+    } catch (error) {
+        subG?.remove();
+        throw error;
+    }
 }
 
 export function sensorPlatform(): string {

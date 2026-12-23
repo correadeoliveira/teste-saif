@@ -6,10 +6,8 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 
 import { CollectingScreen } from "../screens/CollectingScreen";
 import { DebugScreen } from "../screens/DebugScreen";
-import { EnrollmentScreen } from "../screens/EnrollmentScreen";
 import { HomeScreen } from "../screens/HomeScreen";
 import { MapScreen } from "../screens/MapScreen";
-import { ProfileReadyScreen } from "../screens/ProfileReadyScreen";
 import { ResultScreen } from "../screens/ResultScreen";
 import { SensorTestScreen } from "../screens/SensorTestScreen";
 import { VerificationScreen } from "../screens/VerificationScreen";
@@ -53,14 +51,12 @@ function SensorsNavigator() {
                 component={SensorTestScreen}
                 options={{ title: "Test Sensors" }}
             />
-            <SensorsStack.Screen name="Enrollment" component={EnrollmentScreen} />
-            <SensorsStack.Screen name="Collecting" component={CollectingScreen} />
             <SensorsStack.Screen
-                name="ProfileReady"
-                component={ProfileReadyScreen}
-                options={{ title: "Profile Ready" }}
+                name="Collecting" component={CollectingScreen} options={{ title: "Captura" }}
             />
-            <SensorsStack.Screen name="Verification" component={VerificationScreen} />
+            <SensorsStack.Screen
+                name="Verification" component={VerificationScreen} options={{ title: "Movimento" }}
+            />
             <SensorsStack.Screen name="Result" component={ResultScreen} />
             <SensorsStack.Screen name="Debug" component={DebugScreen} />
         </SensorsStack.Navigator>

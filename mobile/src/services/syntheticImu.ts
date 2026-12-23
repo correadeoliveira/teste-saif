@@ -1,5 +1,18 @@
 import type { ImuSample, SessionLabel } from "./types";
-import { TARGET_HZ } from "./types";
+import { DEFAULT_CAPTURE_MS, STANDARD_GRAVITY, TARGET_HZ } from "./types";
+
+export function simulateWalking(): ImuSample[] {
+    const n = DEFAULT_CAPTURE_MS * TARGET_HZ / 1000;
+    return Array.from({ length: n }, (_, seq) => {
+        const sec = seq / TARGET_HZ;
+        return {
+            t: sec * 1000, seq, clock: "synthetic", gyro_age_ms: null,
+            ax: 0, ay: 0, gx: 0, gy: 0, gz: 0,
+            az: STANDARD_GRAVITY + 0.75 * Math.sin(2 * Math.PI * 1.8 * sec)
+                + 0.01 * Math.sin(2 * Math.PI * 8 * sec),
+        };
+    });
+}
 
 /** IMU sintético para simulador / demo (sem sensores). */
 export function generateSyntheticImu(
@@ -9,7 +22,6 @@ export function generateSyntheticImu(
     seed: number = 1
 ): ImuSample[] {
     const n = Math.max(1, Math.round((durationMs / 1000) * hz));
-    const t0 = Date.now();
     const dt = 1000 / hz;
     const samples: ImuSample[] = [];
     let s = seed >>> 0;
@@ -28,7 +40,10 @@ export function generateSyntheticImu(
     for (let i = 0; i < n; i++) {
         const sec = i / hz;
         samples.push({
-            t: t0 + i * dt,
+            t: i * dt,
+            seq: i,
+            clock: "synthetic",
+            gyro_age_ms: 0,
             ax: amp * Math.sin(2 * Math.PI * freq * sec) + 0.04 * n01(),
             ay: amp * 1.2 * Math.sin(2 * Math.PI * (freq * 0.7) * sec + 0.3) + 0.04 * n01(),
             az: g + 0.15 * Math.sin(2 * Math.PI * 0.4 * sec) + 0.06 * n01(),

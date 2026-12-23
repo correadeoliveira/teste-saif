@@ -2,16 +2,14 @@ import type { CompositeNavigationProp, NavigatorScreenParams } from "@react-navi
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
-import type { ImuSample, SessionLabel } from "../services/types";
+import type { MotionResult } from "../services/motion";
 
 export type SensorsStackParamList = {
     SensorsHome: undefined;
     SensorTest: undefined;
-    Enrollment: undefined;
-    Collecting: { purpose: "enrollment" | "verification" | "test"; label: SessionLabel };
-    ProfileReady: undefined;
+    Collecting: undefined;
     Verification: undefined;
-    Result: { samples: ImuSample[] };
+    Result: { result: MotionResult; simulated: boolean };
     Debug: undefined;
 };
 

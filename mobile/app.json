@@ -16,7 +16,7 @@
         "NSLocationWhenInUseUsageDescription": "Saifen usa sua localização para mostrar o heatmap de risco da sua região e alertá-lo sobre zonas críticas próximas.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "Saifen pode monitorar em background para alertá-lo ao entrar em uma zona crítica.",
         "NSLocationAlwaysUsageDescription": "Saifen monitora a localização em background para alertar ao entrar em uma zona crítica.",
-        "NSMotionUsageDescription": "Saifen usa acelerômetro e giroscópio para aprender e verificar seu padrão de movimento no aparelho.",
+        "NSMotionUsageDescription": "Saifen usa o acelerômetro e, se disponível, o giroscópio para analisar o movimento no aparelho e gravar as coletas que você iniciar.",
         "UIBackgroundModes": [
           "location"
         ]
@@ -29,6 +29,7 @@
         "backgroundColor": "#000000"
       },
       "permissions": [
+        "HIGH_SAMPLING_RATE_SENSORS",
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
         "ACCESS_BACKGROUND_LOCATION",

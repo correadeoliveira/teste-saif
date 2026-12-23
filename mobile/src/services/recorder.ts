@@ -1,4 +1,4 @@
-import type { ImuSample, SessionLabel, SessionMeta } from "./types";
+import type { ImuSample, MotionLabel, SessionLabel, SessionMeta } from "./types";
 import { TARGET_HZ } from "./types";
 import { persistSession } from "./sessionStore";
 
@@ -22,14 +22,12 @@ export async function finalizeRecording(opts: {
     startedAt: Date;
     activity: string;
     label: SessionLabel;
+    motionLabel?: MotionLabel;
 }): Promise<SessionMeta> {
     const endedAt = new Date();
     return persistSession({
-        samples: opts.samples,
-        startedAt: opts.startedAt,
+        ...opts,
         endedAt,
-        activity: opts.activity,
-        label: opts.label,
         targetHz: TARGET_HZ,
     });
 }

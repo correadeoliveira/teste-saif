@@ -1,5 +1,6 @@
 import type { ImuSample } from "./types";
-import { TARGET_HZ, WINDOW_MS, WINDOW_OVERLAP } from "./types";
+import { continuousImuSegments } from "./imuQuality";
+import { MIN_WINDOW_COVERAGE, TARGET_HZ, WINDOW_MS, WINDOW_OVERLAP } from "./types";
 
 export const AXES = ["ax", "ay", "az", "gx", "gy", "gz", "mag_a"] as const;
 export const STATS = ["mean", "std", "min", "max", "rms", "energy"] as const;
@@ -11,85 +12,40 @@ export const FEATURE_NAMES: string[] = [
 
 type AxisKey = "ax" | "ay" | "az" | "gx" | "gy" | "gz";
 
-function mean(xs: number[]): number {
-    if (xs.length === 0) return 0;
-    let s = 0;
-    for (const x of xs) s += x;
-    return s / xs.length;
-}
-
-function popStd(xs: number[]): number {
-    if (xs.length === 0) return 0;
-    const m = mean(xs);
-    let v = 0;
-    for (const x of xs) v += (x - m) * (x - m);
-    return Math.sqrt(v / xs.length);
-}
-
-function rms(xs: number[]): number {
-    if (xs.length === 0) return 0;
-    let s = 0;
-    for (const x of xs) s += x * x;
-    return Math.sqrt(s / xs.length);
-}
-
-function energy(xs: number[]): number {
-    let s = 0;
-    for (const x of xs) s += x * x;
-    return s;
-}
-
-function minv(xs: number[]): number {
-    if (xs.length === 0) return 0;
-    let m = xs[0];
-    for (const x of xs) if (x < m) m = x;
-    return m;
-}
-
-function maxv(xs: number[]): number {
-    if (xs.length === 0) return 0;
-    let m = xs[0];
-    for (const x of xs) if (x > m) m = x;
-    return m;
-}
-
-function axisSeries(samples: ImuSample[], key: AxisKey): number[] {
-    return samples.map((s) => s[key]);
-}
-
-function magA(samples: ImuSample[]): number[] {
-    return samples.map((s) => Math.sqrt(s.ax * s.ax + s.ay * s.ay + s.az * s.az));
-}
-
 function statsOf(xs: number[]): number[] {
-    return [mean(xs), popStd(xs), minv(xs), maxv(xs), rms(xs), energy(xs)];
+    if (!xs.length) return [0, 0, 0, 0, 0, 0];
+    let sum = 0;
+    let energy = 0;
+    let min = xs[0];
+    let max = xs[0];
+    for (const x of xs) {
+        sum += x;
+        energy += x * x;
+        min = Math.min(min, x);
+        max = Math.max(max, x);
+    }
+    const mean = sum / xs.length;
+    let variance = 0;
+    for (const x of xs) variance += (x - mean) * (x - mean);
+    return [mean, Math.sqrt(variance / xs.length), min, max, Math.sqrt(energy / xs.length), energy];
 }
 
 export function extractWindowFeatures(samples: ImuSample[], names: string[] = FEATURE_NAMES): number[] {
     const byName: Record<string, number> = {};
-    const mag = magA(samples);
-    const series: Record<(typeof AXES)[number], number[]> = {
-        ax: axisSeries(samples, "ax"),
-        ay: axisSeries(samples, "ay"),
-        az: axisSeries(samples, "az"),
-        gx: axisSeries(samples, "gx"),
-        gy: axisSeries(samples, "gy"),
-        gz: axisSeries(samples, "gz"),
-        mag_a: mag,
-    };
+    const wanted = new Set(names);
     for (const axis of AXES) {
-        const st = statsOf(series[axis]);
-        STATS.forEach((stat, i) => {
-            byName[`${axis}_${stat}`] = st[i];
-        });
+        if (!STATS.some((stat) => wanted.has(`${axis}_${stat}`))) continue;
+        const series = axis === "mag_a"
+            ? samples.map(({ ax, ay, az }) => Math.sqrt(ax * ax + ay * ay + az * az))
+            : samples.map((sample) => sample[axis]);
+        const stats = statsOf(series);
+        STATS.forEach((stat, index) => { byName[`${axis}_${stat}`] = stats[index]; });
     }
-    const sma =
-        samples.length === 0
-            ? 0
-            : samples.reduce((s, p) => s + Math.abs(p.ax) + Math.abs(p.ay) + Math.abs(p.az), 0) /
-              samples.length;
-    byName.sma_accel = sma;
-    return names.map((n) => byName[n] ?? 0);
+    if (wanted.has("sma_accel") && samples.length) {
+        const sum = samples.reduce((s, p) => s + Math.abs(p.ax) + Math.abs(p.ay) + Math.abs(p.az), 0);
+        byName.sma_accel = sum / samples.length;
+    }
+    return names.map((name) => byName[name] ?? 0);
 }
 
 function uniqueSorted(samples: ImuSample[]): ImuSample[] {
@@ -113,7 +69,9 @@ export function resampleSamples(samples: ImuSample[], targetHz: number = TARGET_
     const out: ImuSample[] = [];
     const keys: AxisKey[] = ["ax", "ay", "az", "gx", "gy", "gz"];
     let lo = 0;
-    for (let t = t0; t <= t1 + 1e-9; t += dt) {
+    const steps = Math.floor((t1 - t0) / dt + 1e-9);
+    for (let i = 0; i <= steps; i++) {
+        const t = t0 + i * dt;
         const last = src.length - 1;
         if (t <= src[0].t) {
             out.push({ ...src[0], t });
@@ -129,6 +87,11 @@ export function resampleSamples(samples: ImuSample[], targetHz: number = TARGET_
         const u = (t - a.t) / (b.t - a.t || 1);
         const row: ImuSample = { t, ax: 0, ay: 0, az: 0, gx: 0, gy: 0, gz: 0 };
         for (const k of keys) row[k] = lerp(a[k], b[k], u);
+        if (a.gyro_age_ms !== undefined || b.gyro_age_ms !== undefined) {
+            row.gyro_age_ms = t === a.t ? a.gyro_age_ms :
+                typeof a.gyro_age_ms === "number" && typeof b.gyro_age_ms === "number"
+                    ? lerp(a.gyro_age_ms, b.gyro_age_ms, u) : null;
+        }
         out.push(row);
     }
     return out;
@@ -138,14 +101,24 @@ export function windowSamples(
     samples: ImuSample[],
     windowMs: number = WINDOW_MS,
     overlap: number = WINDOW_OVERLAP,
-    targetHz: number = TARGET_HZ
+    targetHz: number = TARGET_HZ,
+    requireGyro = false
 ): ImuSample[][] {
-    const rs = resampleSamples(samples, targetHz);
     const winN = Math.max(1, Math.round((windowMs / 1000) * targetHz));
     const hopN = Math.max(1, Math.round(winN * (1 - overlap)));
+    const minSamples = Math.ceil(winN * MIN_WINDOW_COVERAGE);
     const windows: ImuSample[][] = [];
-    for (let i = 0; i + winN <= rs.length; i += hopN) {
-        windows.push(rs.slice(i, i + winN));
+    for (const segment of continuousImuSegments(samples, targetHz, requireGyro)) {
+        const rs = resampleSamples(segment, targetHz);
+        let first = 0;
+        let end = 0;
+        for (let i = 0; i + winN <= rs.length; i += hopN) {
+            const from = rs[i].t - 1e-6;
+            const to = rs[i + winN - 1].t + 1e-6;
+            while (first < segment.length && segment[first].t < from) first++;
+            while (end < segment.length && segment[end].t <= to) end++;
+            if (end - first >= minSamples) windows.push(rs.slice(i, i + winN));
+        }
     }
     return windows;
 }

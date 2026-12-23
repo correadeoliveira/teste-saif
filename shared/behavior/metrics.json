@@ -2,7 +2,7 @@
   "mode": "synthetic_demo",
   "train": {
     "fold": "train",
-    "n_windows": 64,
+    "n_windows": 72,
     "n_sessions": 8,
     "n_genuine": 4,
     "n_impostor": 4,
@@ -17,7 +17,7 @@
   },
   "validation": {
     "fold": "validation",
-    "n_windows": 32,
+    "n_windows": 36,
     "n_sessions": 4,
     "n_genuine": 2,
     "n_impostor": 2,
@@ -32,7 +32,7 @@
   },
   "test": {
     "fold": "test",
-    "n_windows": 32,
+    "n_windows": 36,
     "n_sessions": 4,
     "n_genuine": 2,
     "n_impostor": 2,

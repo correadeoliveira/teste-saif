@@ -9,6 +9,7 @@ import pandas as pd
 
 from behavior_pipeline import config
 from behavior_pipeline.features import extract_window_features, window_frames
+from behavior_pipeline.quality import summarize_capture
 
 
 def generate_session(
@@ -23,7 +24,7 @@ def generate_session(
     rng = np.random.default_rng(seed)
     n = int(duration_s * hz)
     t0 = 1_700_000_000_000.0
-    t = t0 + np.arange(n) * (1000.0 / hz)
+    t = np.arange(n) * (1000.0 / hz)
     sec = np.arange(n) / hz
     if label == config.LABEL_POSITIVE:
         freq, amp, g = 1.2, 0.12, 9.7
@@ -36,7 +37,10 @@ def generate_session(
     gy = 0.03 * np.cos(2 * np.pi * freq * sec) + rng.normal(0, 0.02, n)
     gz = rng.normal(0, 0.02, n)
     df = pd.DataFrame({"t": t, "ax": ax, "ay": ay, "az": az, "gx": gx, "gy": gy, "gz": gz})
+    df = df.assign(seq=np.arange(n), clock="synthetic", gyro_age_ms=0.0)
+    quality = summarize_capture(df, hz)
     meta = {
+        "schema_version": 2,
         "session_id": session_id,
         "subject_id": subject_id,
         "activity": "demo",
@@ -47,9 +51,16 @@ def generate_session(
         ).isoformat(),
         "n_samples": n,
         "sample_rate_target_hz": hz,
-        "sample_rate_effective_hz": hz,
+        "sample_rate_effective_hz": quality["observed_hz"],
         "platform": "synthetic",
-        "duration_ms": int(duration_s * 1000),
+        "duration_ms": quality["duration_ms"],
+        "capture": {
+            "source": "synthetic",
+            "timestamp_unit": "ms",
+            "acceleration_unit": "m/s2",
+            "angular_velocity_unit": "rad/s",
+            "quality": quality,
+        },
     }
     return df, meta
 
@@ -86,10 +97,10 @@ def generate_demo(n_per_class: int = 8, dest: Path | None = None) -> Path:
 
 def first_window_samples() -> list[dict]:
     df, _ = generate_session("parity", "synthetic", config.LABEL_POSITIVE, seed=998)
-    return window_frames(df)[0].to_dict(orient="records")
+    return window_frames(df)[0][list(config.SAMPLE_COLUMNS)].to_dict(orient="records")
 
 
-def window_feature_vector(records: list[dict]) -> list[float]:
+def window_feature_vector(records: list[dict], names: list[str]) -> list[float]:
     df = pd.DataFrame(records)
     feats = extract_window_features(df)
-    return [feats[name] for name in config.FEATURE_NAMES]
+    return [feats[name] for name in names]

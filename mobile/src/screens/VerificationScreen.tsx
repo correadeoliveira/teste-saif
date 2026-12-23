@@ -5,26 +5,25 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
 import { CrtButton, screenStyles } from "../components/Crt";
 import type { SensorsStackParamList } from "../navigation/types";
-import { modelVersion } from "../services/modelLoader";
+import { loadMotionModel } from "../services/modelLoader";
 
 type Nav = NativeStackNavigationProp<SensorsStackParamList, "Verification">;
 
 export function VerificationScreen() {
     const nav = useNavigation<Nav>();
+    const model = loadMotionModel();
     return (
         <View style={screenStyles.root}>
-            <Text style={screenStyles.title}>VERIFICATION</Text>
+            <Text style={screenStyles.title}>MOVIMENTO</Text>
             <Text style={screenStyles.body}>
-                Demonstração offline com modelo sintético. 10s de IMU → janelas → features → Logistic Regression local. Offline.
+                Capture 10 segundos de uso para comparar o movimento com a referência global.
             </Text>
-            <Text style={screenStyles.dim}>model.json {modelVersion()}</Text>
+            <Text style={screenStyles.dim}>
+                {model?.evaluation_mode === "synthetic_demo" ? "Referência demonstrativa" :
+                    model ? "Referência de uso habitual" : "Referência indisponível"}
+            </Text>
             <CrtButton
-                label="CAPTURAR 10s (GENUINE)"
-                onPress={() => nav.navigate("Collecting", { purpose: "verification", label: "genuine" })}
-            />
-            <CrtButton
-                label="CAPTURAR 10s (IMPOSTOR)"
-                onPress={() => nav.navigate("Collecting", { purpose: "verification", label: "impostor" })}
+                label="CONTINUAR" onPress={() => nav.navigate("Collecting")} disabled={!model}
             />
         </View>
     );
