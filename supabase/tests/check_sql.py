@@ -14,8 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SQL_DIR = ROOT / "supabase" / "migrations"
 ZONE_TS = ROOT / "mobile" / "src" / "services" / "zone.ts"
-SQL_006 = SQL_DIR / "20260621000006_report_crime_and_zone_risk.sql"
-REPORT_SQL = SQL_DIR / "20261117000001_serialize_reports_by_device.sql"
+REPORT_SQL = SQL_DIR / "20261222000001_private_reports.sql"
 
 EXPECTED_MIGRATIONS = [
     "20260621000001_enable_postgis.sql",
@@ -24,7 +23,9 @@ EXPECTED_MIGRATIONS = [
     "20260621000004_create_views_and_rpcs.sql",
     "20260621000005_create_behavior_profiles.sql",
     "20260621000006_report_crime_and_zone_risk.sql",
+    "20261117000001_serialize_reports_by_device.sql",
     REPORT_SQL.name,
+    "20261222000002_publish_ssp.sql",
 ]
 
 
@@ -45,19 +46,21 @@ def clamp_radius(radius: int | None) -> int:
 def main() -> None:
     found = sorted(p.name for p in SQL_DIR.glob("*.sql"))
     if found != EXPECTED_MIGRATIONS:
-        fail(f"migrations fora de ordem ou faltando:\n  {found}\n  esperado {EXPECTED_MIGRATIONS}")
+        fail(
+            f"migrations fora de ordem ou faltando:\n  {found}\n  esperado {EXPECTED_MIGRATIONS}"
+        )
 
-    sql = SQL_006.read_text(encoding="utf-8")
+    sql = REPORT_SQL.read_text(encoding="utf-8")
     compact = squeeze(sql)
     zone = ZONE_TS.read_text(encoding="utf-8")
 
-    report = REPORT_SQL.read_text(encoding="utf-8")
+    report = sql.split("create or replace function public.get_summary")[0]
     if "if p_device_id is null" not in report:
-        fail("006 deve rejeitar p_device_id null")
+        fail("RPC deve rejeitar p_device_id null")
     if "device_required" not in report:
-        fail("006 deve devolver error device_required")
+        fail("RPC deve devolver error device_required")
     if "least(greatest(coalesce(p_radius_meters,250),50),2000)" not in compact:
-        fail("006 deve clampar o raio em [50, 2000]")
+        fail("RPC deve clampar o raio em [50, 2000]")
     if "securitydefiner" not in squeeze(report):
         fail("report_crime precisa de SECURITY DEFINER (MVP anon)")
 

@@ -13,10 +13,13 @@ on:
         type: choice
         options: [staging, production]
       include_seed:
-        description: "Rodar seed.sql após migrations?"
+        description: "Aplicar dados fictícios após as migrations de staging?"
         required: true
         default: false
         type: boolean
+
+permissions:
+  contents: read
 
 jobs:
   migrate:
@@ -29,15 +32,17 @@ jobs:
         with:
           version: latest
 
-      - name: Login
-        run: supabase link --project-ref "${{ secrets.SUPABASE_PROJECT_REF }}"
+      - name: Link and apply migrations
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-
-      - name: Apply migrations
-        run: supabase db push --linked
+          PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          supabase link --project-ref "$PROJECT_REF"
+          supabase db push --linked
 
       - name: Apply seed
-        if: ${{ inputs.include_seed }}
+        if: ${{ inputs.include_seed && inputs.target == 'staging' }}
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
-          psql "${{ secrets.SUPABASE_DB_URL }}" -f supabase/seed.sql
+          psql -X --single-transaction -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/seed.sql

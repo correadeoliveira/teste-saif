@@ -5,6 +5,9 @@ on:
     paths: &paths
       - "supabase/**"
       - "mobile/src/services/zone.ts"
+      - "mobile/src/services/zoneEngine.ts"
+      - "mobile/src/services/crimes.ts"
+      - "pipeline/saifen_pipeline/integrations/supabase.py"
       - ".github/workflows/supabase-ci.yml"
   pull_request:
     paths: *paths
@@ -46,7 +49,8 @@ jobs:
           sudo apt-get install -y postgresql-client
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/roles.sql
           for file in supabase/migrations/*.sql; do
-            psql -X -v ON_ERROR_STOP=1 -f "$file"
+            psql -X -1 -v ON_ERROR_STOP=1 -f "$file"
           done
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/rpcs.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/publication.sql
           python3 supabase/tests/check_concurrent_reports.py
