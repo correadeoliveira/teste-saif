@@ -5,25 +5,19 @@ import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { isPublicArtifact, servePublicFile } from './tools/public-files.mjs'
-import { profileHandler } from './tools/behavior-profile.mjs'
 
 const root = fileURLToPath(new URL('./', import.meta.url))
 const shared = path.join(root, 'shared')
-const handleProfile = profileHandler(new URL('./data/profiles/', import.meta.url))
 
 export default defineConfig({
   plugins: [
     {
       name: 'saifen-local-data',
       configureServer(server) {
-        server.middlewares.use(handleProfile)
         server.middlewares.use((req, res, next) => {
           if (!req.url?.startsWith('/shared/') || req.url.startsWith('/shared/web/')) return next()
           void servePublicFile(root, req, res, true)
         })
-      },
-      configurePreviewServer(server) {
-        server.middlewares.use(handleProfile)
       },
       writeBundle(output) {
         if (!output.dir) return
@@ -50,6 +44,16 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('/node_modules/leaflet')) return 'leaflet'
+          if (/[/]node_modules[/](motion|motion-dom|motion-utils|framer-motion)[/]/.test(id)) return 'motion'
+        },
+      },
+    },
+  },
   publicDir: false,
   resolve: {
     alias: { '@': path.resolve(root, 'src') },

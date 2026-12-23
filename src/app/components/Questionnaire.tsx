@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { questionnaireExport } from "../questionnaire.js";
 import { motion, AnimatePresence } from "motion/react";
 import { Shield, AlertTriangle, Check, X, ChevronDown } from "lucide-react";
 
@@ -188,29 +189,15 @@ const SECTIONS: Section[] = [
   },
 ];
 
-// ── persistence ─────────────────────────────────────────────────────────────
-
-function loadSaved(): Record<string, string[]> {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
 export default function Questionnaire({ onComplete }: { onComplete: () => void }) {
-  const [answers, setAnswers] = useState<Record<string, string[]>>(loadSaved);
-  const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [answers, setAnswers] = useState<Record<string, string[]>>({});
   const [isSkipping, setIsSkipping] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 
-  // Persiste a cada mudança para nada se perder num refresh.
+  // Limpa o rascunho gravado automaticamente por versões anteriores.
   useEffect(() => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(answers)); } catch { /* quota */ }
-  }, [answers]);
+    try { localStorage.removeItem(STORAGE_KEY); } catch { /* Storage indisponível. */ }
+  }, []);
 
   // Uma seção condicional só entra depois de a pergunta-pai ser respondida
   // E de a resposta não ser a que dispensa o detalhe. Três casos, na ordem:
@@ -240,24 +227,17 @@ export default function Questionnaire({ onComplete }: { onComplete: () => void }
       if (q.mode === "single") return { ...prev, [q.id]: [opt] };
       return { ...prev, [q.id]: cur.includes(opt) ? cur.filter((o) => o !== opt) : [...cur, opt] };
     });
-    setStatus("idle");
   };
 
-  const submit = async () => {
-    setStatus("saving");
-    try {
-      const res = await fetch("/api/behavior-profile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ answers, version: 1, completed_at: new Date().toISOString() }),
-      });
-      if (!res.ok) throw new Error(String(res.status));
-      setStatus("saved");
-    } catch {
-      // Sem backend, a resposta continua salva no localStorage.
-      setStatus("error");
-    }
-    onComplete();
+  const download = () => {
+    const result = questionnaireExport(allQuestions, answers);
+    if (!result) return;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(result)], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.download = "saifen-respostas.json";
+    link.href = url;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (
@@ -301,7 +281,7 @@ export default function Questionnaire({ onComplete }: { onComplete: () => void }
                   className="text-xs tracking-widest font-bold truncate"
                   style={{ color: G.bright, textShadow: crtGlow() }}
                 >
-                  CALIBRAÇÃO DE SEGURANÇA
+                  QUESTIONÁRIO OPCIONAL
                 </span>
               </div>
               <span className="text-xs shrink-0 ml-2" style={{ color: G.dim }}>
@@ -322,6 +302,9 @@ export default function Questionnaire({ onComplete }: { onComplete: () => void }
             </div>
 
             <div className="overflow-y-auto flex-1" style={{ background: G.bg }}>
+              <p className="border-b px-4 py-2 text-[11px]" style={{ color: G.mid, borderColor: G.border }}>
+                Respostas só nesta tela. Você pode baixar uma cópia ao terminar. O mapa funciona igual se pular.
+              </p>
               {visibleSections.map((section) => {
                 const open = !collapsed[section.id];
                 const secAnswered = section.questions.filter(
@@ -424,14 +407,13 @@ export default function Questionnaire({ onComplete }: { onComplete: () => void }
               </button>
 
               <div className="flex items-center gap-2 min-w-0">
-                {status === "saving" && (
-                  <span className="text-[10px] shrink-0" style={{ color: G.dim }}>ENVIANDO…</span>
-                )}
-                {status === "error" && (
-                  <span className="text-[10px] shrink-0" style={{ color: G.warn }}>SALVO LOCAL</span>
+                {complete && (
+                  <button onClick={download} className="text-[10px] py-2" style={{ color: G.mid }}>
+                    BAIXAR JSON
+                  </button>
                 )}
                 <button
-                  onClick={submit}
+                  onClick={onComplete}
                   disabled={!complete}
                   className="px-4 py-2 text-xs uppercase tracking-widest font-bold transition-all duration-300 disabled:opacity-40 shrink-0"
                   style={{
@@ -476,8 +458,7 @@ export default function Questionnaire({ onComplete }: { onComplete: () => void }
                   Atenção
                 </h3>
                 <p className="text-sm leading-relaxed" style={{ color: "rgba(255,140,120,0.9)" }}>
-                  Sem estas respostas o sistema não consegue ajustar o nível de rigidez às
-                  zonas onde você mais usa o aparelho.
+                  Ao sair, as respostas desta tela serão descartadas. O mapa continua disponível.
                 </p>
                 <p className="text-sm mt-3" style={{ color: "rgba(255,140,120,0.7)" }}>
                   Tem certeza que deseja pular?
@@ -494,7 +475,7 @@ export default function Questionnaire({ onComplete }: { onComplete: () => void }
                 Voltar
               </button>
               <button
-                onClick={submit}
+                onClick={onComplete}
                 className="flex-1 py-3 text-sm font-bold uppercase tracking-widest transition-colors"
                 style={{ color: G.danger, background: "rgba(255,34,0,0.1)" }}
               >
