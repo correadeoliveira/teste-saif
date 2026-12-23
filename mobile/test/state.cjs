@@ -22,17 +22,12 @@ function resetMemory() {
 const asyncStorage = { getItem, setItem, removeItem, clear, resetMemory };
 
 let rpcHandler = async () => ({ data: null, error: { message: "rpc not mocked" } });
-let upsertHandler = async () => ({ error: null });
 
 function setRpcHandler(handler) {
     rpcHandler = handler;
 }
-function setUpsertHandler(handler) {
-    upsertHandler = handler;
-}
 function resetSupabaseMock() {
     rpcHandler = async () => ({ data: null, error: { message: "rpc not mocked" } });
-    upsertHandler = async () => ({ error: null });
 }
 
 module.exports = {
@@ -40,8 +35,6 @@ module.exports = {
     asyncStorage,
     resetMemory,
     setRpcHandler,
-    setUpsertHandler,
     resetSupabaseMock,
     rpc: (fn, args) => rpcHandler(fn, args),
-    upsert: (row) => upsertHandler(row),
 };

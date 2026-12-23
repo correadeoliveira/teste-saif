@@ -69,7 +69,9 @@ describe("densityFromHotspots / classifyFromHotspots", () => {
 
     it("ignora pontos fora do raio", () => {
         assert.equal(densityFromHotspots(-23.55, -46.63, points, 50), 0.9);
-        assert.equal(densityFromHotspots(-23.0, -46.0, points, ZONE_RADIUS_M), 0);
+        assert.equal(densityFromHotspots(-23.0, -46.0, points, ZONE_RADIUS_M), null);
+        assert.equal(classifyFromHotspots(-23.0, -46.0, points), "unknown");
+        assert.equal(classifyFromHotspots(-23.0, -46.0, [[-23.0, -46.0, 0]]), "low");
     });
 
     it("classifica só por densidade no fallback offline", () => {

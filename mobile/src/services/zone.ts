@@ -3,7 +3,7 @@ import type { HeatPoint } from "./heatmap";
 export type ZoneLevel = "low" | "medium" | "high" | "critical";
 
 export type ZoneSnapshot = {
-    level: ZoneLevel;
+    level: ZoneLevel | "unknown";
     source: "supabase" | "hotspots" | "unknown";
     nearbyCount: number;
     maxDensity: number;
@@ -44,11 +44,12 @@ export function densityFromHotspots(
     lng: number,
     points: HeatPoint[],
     radiusM = ZONE_RADIUS_M
-): number {
-    let max = 0;
+): number | null {
+    let max: number | null = null;
     for (const [plat, plng, weight] of points) {
+        if (Math.abs(plat - lat) > radiusM / 110_000) continue;
         if (haversineMeters(lat, lng, plat, plng) <= radiusM) {
-            max = Math.max(max, weight);
+            max = Math.max(max ?? 0, weight);
         }
     }
     return max;
@@ -58,8 +59,9 @@ export function classifyFromHotspots(
     lat: number,
     lng: number,
     points: HeatPoint[]
-): ZoneLevel {
-    return classifyZone(0, densityFromHotspots(lat, lng, points));
+): ZoneSnapshot["level"] {
+    const density = densityFromHotspots(lat, lng, points);
+    return density === null ? "unknown" : classifyZone(0, density);
 }
 
 export function shouldNotifyCritical(
@@ -75,7 +77,8 @@ export function shouldNotifyCritical(
     return elapsed >= CRITICAL_COOLDOWN_MS && moved;
 }
 
-export const ZONE_LABEL: Record<ZoneLevel, string> = {
+export const ZONE_LABEL: Record<ZoneSnapshot["level"], string> = {
+    unknown: "indisponível",
     low: "BAIXO",
     medium: "MÉDIO",
     high: "ALTO",

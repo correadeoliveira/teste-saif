@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 
+const CHANNEL = "zone-critical";
 let handlerReady = false;
 
 function ensureHandler(): void {
@@ -18,34 +19,46 @@ function ensureHandler(): void {
 
 export async function configureNotifications(): Promise<boolean> {
     if (Platform.OS === "web") return false;
-    ensureHandler();
-    const { status } = await Notifications.requestPermissionsAsync();
-    if (status !== "granted") return false;
-    if (Platform.OS === "android") {
-        await Notifications.setNotificationChannelAsync("zone-critical", {
-            name: "Zonas críticas",
-            importance: Notifications.AndroidImportance.HIGH,
-            vibrationPattern: [0, 250, 250, 250],
-            lightColor: "#FF5454",
-        });
+    try {
+        ensureHandler();
+        if (Platform.OS === "android") {
+            await Notifications.setNotificationChannelAsync(CHANNEL, {
+                name: "Zonas críticas",
+                importance: Notifications.AndroidImportance.HIGH,
+                vibrationPattern: [0, 250, 250, 250],
+                lightColor: "#FF5454",
+            });
+        }
+        const { status } = await Notifications.requestPermissionsAsync();
+        return status === "granted";
+    } catch {
+        return false;
     }
-    return true;
 }
 
-export async function notifyCriticalZone(body: string): Promise<void> {
-    if (Platform.OS === "web") return;
-    ensureHandler();
+export async function notificationsAllowed(): Promise<boolean> {
+    if (Platform.OS === "web") return false;
     try {
+        return (await Notifications.getPermissionsAsync()).status === "granted";
+    } catch {
+        return false;
+    }
+}
+
+export async function notifyCriticalZone(body: string): Promise<boolean> {
+    if (!(await notificationsAllowed())) return false;
+    try {
+        ensureHandler();
         await Notifications.scheduleNotificationAsync({
             content: {
                 title: "SAIFEN · ZONA CRÍTICA",
                 body,
                 sound: true,
-                ...(Platform.OS === "android" ? { channelId: "zone-critical" } : {}),
             },
-            trigger: null,
+            trigger: Platform.OS === "android" ? { channelId: CHANNEL } : null,
         });
+        return true;
     } catch {
-        /* Expo Go / permissão recusada */
+        return false;
     }
 }

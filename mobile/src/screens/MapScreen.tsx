@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MapView, { Heatmap, PROVIDER_DEFAULT } from "react-native-maps";
@@ -6,7 +6,6 @@ import MapView, { Heatmap, PROVIDER_DEFAULT } from "react-native-maps";
 import { PanicButton } from "../components/PanicButton";
 import { colors } from "../theme/colors";
 import { loadHeatmap, type HeatmapPayload } from "../services/heatmap";
-import { getCurrent, type Coords } from "../services/location";
 import { getMonitorMode, subscribeMonitorMode, type MonitorMode } from "../services/zoneMonitor";
 import { subscribeZone } from "../services/zoneEngine";
 import { ZONE_LABEL, type ZoneSnapshot } from "../services/zone";
@@ -18,25 +17,27 @@ const supportsNativeHeatmap = Platform.OS === "android";
 export function MapScreen() {
     const insets = useSafeAreaInsets();
     const [heat, setHeat] = useState<HeatmapPayload | null>(null);
-    const [me, setMe] = useState<Coords | null>(null);
     const [zone, setZone] = useState<ZoneSnapshot | null>(null);
     const [monitor, setMonitor] = useState<MonitorMode>(getMonitorMode());
+    const heatPoints = useMemo(() => supportsNativeHeatmap
+        ? heat?.points.map(([latitude, longitude, weight]) => ({ latitude, longitude, weight }))
+        : undefined, [heat]);
 
     useEffect(() => {
-        loadHeatmap("all").then(setHeat);
-        getCurrent().then(setMe);
-        const offZone = subscribeZone((s) => {
-            setZone(s);
-            setMe({ lat: s.lat, lng: s.lng, accuracy: null });
-        });
+        let mounted = true;
+        void loadHeatmap("all").then((result) => { if (mounted) setHeat(result); });
+        const offZone = subscribeZone(setZone);
         const offMode = subscribeMonitorMode(setMonitor);
         return () => {
+            mounted = false;
             offZone();
             offMode();
         };
     }, []);
 
-    const zoneColor = zone && zone.source !== "unknown" ? colors.threat[zone.level] : colors.textDim;
+    const currentZone = monitor === "off" ? null : zone;
+    const level = currentZone?.level ?? "unknown";
+    const zoneColor = level === "unknown" ? colors.textDim : colors.threat[level];
 
     return (
         <View style={styles.root}>
@@ -51,13 +52,9 @@ export function MapScreen() {
                 showsUserLocation
                 customMapStyle={DARK_MAP_STYLE}
             >
-                {supportsNativeHeatmap && heat && heat.points.length > 0 && (
+                {heatPoints && heatPoints.length > 0 && (
                     <Heatmap
-                        points={heat.points.map(([lat, lng, weight]) => ({
-                            latitude: lat,
-                            longitude: lng,
-                            weight,
-                        }))}
+                        points={heatPoints}
                         radius={40}
                         opacity={0.85}
                         gradient={{
@@ -77,17 +74,17 @@ export function MapScreen() {
             <View style={[styles.hud, { top: insets.top + 8 }]}>
                 <Text style={styles.hudTitle}>SAIFEN · MOBILE</Text>
                 <Text style={styles.hudLine}>
-                    Heatmap: {heat?.source === "fallback" ? "demonstração" : heat?.source === "cache" ? `cache (${heat.origin})` : heat?.source ?? "…"} · {heat?.count ?? 0} pts
+                    {supportsNativeHeatmap ? "Heatmap" : "Base da zona"}: {heat?.source === "fallback" ? "demonstração" : heat?.source === "cache" ? `cache (${heat.origin})` : heat?.source ?? "…"} · {heat?.count ?? 0} pts
                 </Text>
                 <Text style={styles.hudLine}>
-                    GPS: {me ? `${me.lat.toFixed(4)} | ${me.lng.toFixed(4)}` : "…"}
+                    GPS: {currentZone ? `${currentZone.lat.toFixed(4)} | ${currentZone.lng.toFixed(4)}` : "indisponível"}
                 </Text>
                 <Text style={[styles.hudLine, { color: zoneColor }]}>
-                    Zona: {zone?.source === "unknown" ? "indisponível" : zone ? ZONE_LABEL[zone.level] : "…"} · alertas {monitor}
+                    Zona: {ZONE_LABEL[level]}{currentZone?.source === "hotspots" ? " (cache)" : ""} · alertas {monitor}
                 </Text>
             </View>
 
-            <PanicButton coords={me} />
+            <PanicButton />
         </View>
     );
 }

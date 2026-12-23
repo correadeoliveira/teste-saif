@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-import { env, getSupabaseClient } from "./supabase";
+import { env, getSupabaseClient, withNetworkTimeout } from "./supabase";
 import { logOperation } from "./telemetry";
 
 export type HeatPoint = [lat: number, lng: number, weight: number];
@@ -17,7 +17,9 @@ export type HeatmapPayload = {
     points: HeatPoint[];
 };
 
-const HOTSPOTS_KEY = "saifen.hotspots.v2";
+const HOTSPOTS_KEY = "saifen.hotspots.v3";
+const pending = new Map<CrimeType, Promise<HeatmapPayload>>();
+let generalPoints: HeatPoint[] | undefined;
 const DEMO_POINTS: HeatPoint[] = [
     [-23.5335, -46.6368, 1.0],
     [-23.5503, -46.6340, 0.85],
@@ -38,8 +40,11 @@ async function tryFromSupabase(crimeType: CrimeType): Promise<HeatPoint[] | null
     try {
         const client = getSupabaseClient();
         if (!client) return null;
-        const { data, error } = await client.rpc("get_heatmap_grid", { p_crime_type: crimeType });
+        const { data, error } = await withNetworkTimeout((signal) =>
+            client.rpc("get_heatmap_grid", { p_crime_type: crimeType }).abortSignal(signal)
+        );
         if (error || data?.type !== "FeatureCollection" || !Array.isArray(data.features)) return null;
+        if (data.metadata?.crime_type !== crimeType || data.metadata.count !== data.features.length) return null;
         const points = data.features.map((feature: {
             geometry?: { type?: string; coordinates: number[][][] };
             properties?: { density?: number };
@@ -47,6 +52,8 @@ async function tryFromSupabase(crimeType: CrimeType): Promise<HeatPoint[] | null
             if (feature.geometry?.type !== "Polygon") throw new Error("invalid_geometry");
             const ring = feature.geometry.coordinates[0] as number[][];
             if (ring.length < 4) throw new Error("invalid_ring");
+            const last = ring[ring.length - 1];
+            if (ring[0][0] !== last[0] || ring[0][1] !== last[1]) throw new Error("open_ring");
             const vertices = ring.slice(0, -1);
             if (!vertices.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))) {
                 throw new Error("invalid_coordinates");
@@ -66,23 +73,23 @@ async function tryFromStatic(crimeType: CrimeType): Promise<HeatPoint[] | null> 
     if (!base) return null;
     const suffix = crimeType === "all" ? "" : `__${crimeType}`;
     try {
-        const res = await fetch(`${base}/heatmaps/heatmap_points${suffix}.json`);
-        if (!res.ok) return null;
-        const { meta, points, count } = await res.json();
-        return meta?.crime_type === crimeType && meta?.period === "all"
-            && validPoints(points) && points.length === count ? points : null;
+        return await withNetworkTimeout(async (signal) => {
+            const res = await fetch(`${base}/heatmaps/heatmap_points${suffix}.json`, { signal });
+            if (!res.ok) return null;
+            const { meta, points, count } = await res.json();
+            return meta?.crime_type === crimeType && meta?.period === "all"
+                && validPoints(points) && points.length === count ? points : null;
+        });
     } catch {
         return null;
     }
 }
 
 async function persistHotspots(crimeType: CrimeType, origin: DataSource, points: HeatPoint[]) {
-    const sorted = [...points].sort((a, b) => b[2] - a[2]);
-    const hot = sorted.filter((point) => point[2] >= 0.4).slice(0, 600);
+    if (crimeType === "all") generalPoints = points;
     try {
-        await AsyncStorage.setItem(`${HOTSPOTS_KEY}.${crimeType}`, JSON.stringify({
-            origin, points: hot.length ? hot : sorted.slice(0, 200),
-        }));
+        // Rank truncation erased entire neighborhoods from offline alerts.
+        await AsyncStorage.setItem(`${HOTSPOTS_KEY}.${crimeType}`, JSON.stringify({ origin, points }));
     } catch {
         logOperation("heatmap_cache", "error");
     }
@@ -103,11 +110,22 @@ async function loadCachedHeatmap(crimeType: CrimeType): Promise<CachedHeatmap | 
 }
 
 export async function loadCachedHotspots(): Promise<HeatPoint[]> {
+    if (generalPoints) return generalPoints;
     const cached = await loadCachedHeatmap("all");
-    return cached?.points ?? [];
+    if (cached) generalPoints ??= cached.points;
+    if (!generalPoints) await pending.get("all");
+    return generalPoints ?? [];
 }
 
-export async function loadHeatmap(crimeType: CrimeType = "all"): Promise<HeatmapPayload> {
+export function loadHeatmap(crimeType: CrimeType = "all"): Promise<HeatmapPayload> {
+    const current = pending.get(crimeType);
+    if (current) return current;
+    const request = fetchHeatmap(crimeType).finally(() => pending.delete(crimeType));
+    pending.set(crimeType, request);
+    return request;
+}
+
+async function fetchHeatmap(crimeType: CrimeType): Promise<HeatmapPayload> {
     const started = Date.now();
     const remote = await tryFromSupabase(crimeType);
     const current = remote ?? await tryFromStatic(crimeType);
@@ -119,6 +137,7 @@ export async function loadHeatmap(crimeType: CrimeType = "all"): Promise<Heatmap
     }
 
     const cached = await loadCachedHeatmap(crimeType);
+    if (crimeType === "all") generalPoints = cached?.points;
     const points = cached?.points ?? DEMO_POINTS;
     logOperation("heatmap_load", "fallback", {
         source: cached ? "cache" : "demo", count: points.length, durationMs: Date.now() - started,

@@ -1,36 +1,53 @@
-import React, { useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import React, { useRef, useState } from "react";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { colors } from "../theme/colors";
 import { CrtButton } from "./Crt";
 import type { CrimeType, PanicResult } from "../services/crimes";
 import { reportPanic } from "../services/crimes";
-import type { Coords } from "../services/location";
+import { getCurrent } from "../services/location";
 
 const TYPES: CrimeType[] = ["outros", "furto", "roubo"];
 
-export function PanicButton({ coords }: { coords: Coords | null }) {
+function describeResult(result: PanicResult): string {
+    if (result.ok) {
+        if (result.queued) return "Salvo neste aparelho. Envio ao SAIFEN pendente.";
+        return "Relato registrado no SAIFEN.";
+    }
+    if (result.error === "gps") return "GPS indisponível ou impreciso. Confira a localização e tente novamente.";
+    if (result.error === "storage") return "Falha ao salvar no aparelho. Verifique o espaço disponível.";
+    return "O SAIFEN recusou o relato. Confira os dados e tente novamente.";
+}
+
+export function PanicButton() {
     const [open, setOpen] = useState(false);
     const [crimeType, setCrimeType] = useState<CrimeType>("outros");
     const [busy, setBusy] = useState(false);
     const [result, setResult] = useState<PanicResult | null>(null);
+    const sending = useRef(false);
 
     const onSend = async () => {
-        if (!coords || busy) return;
+        if (sending.current) return;
+        sending.current = true;
         setBusy(true);
-        const next = await reportPanic({
-            lat: coords.lat,
-            lng: coords.lng,
-            crimeType,
-        });
-        setResult(next);
-        setBusy(false);
+        setResult(null);
+        try {
+            const coords = await getCurrent();
+            if (!coords) {
+                setResult({ ok: false, error: "gps" });
+                return;
+            }
+            setResult(await reportPanic({ lat: coords.lat, lng: coords.lng, crimeType }));
+        } finally {
+            sending.current = false;
+            setBusy(false);
+        }
     };
 
     const close = () => {
+        if (sending.current) return;
         setOpen(false);
         setResult(null);
-        setBusy(false);
         setCrimeType("outros");
     };
 
@@ -39,28 +56,23 @@ export function PanicButton({ coords }: { coords: Coords | null }) {
             <Pressable
                 onPress={() => setOpen(true)}
                 style={({ pressed }) => [styles.fab, pressed && styles.fabPressed]}
-                accessibilityLabel="Botão de pânico"
+                accessibilityLabel="Registrar ocorrência no SAIFEN"
             >
                 <Text style={styles.fabText}>PÂNICO</Text>
             </Pressable>
 
             <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
                 <View style={styles.backdrop}>
-                    <View style={styles.sheet}>
-                        <Text style={styles.title}>REPORTAR BO</Text>
+                    <ScrollView style={styles.sheet} contentContainerStyle={styles.content}>
+                        <Text style={styles.title}>RELATO COMUNITÁRIO</Text>
                         <Text style={styles.body}>
-                            Envia um boletim com o GPS atual. Use só em emergência real.
-                        </Text>
-                        <Text style={styles.dim}>
-                            GPS:{" "}
-                            {coords
-                                ? `${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`
-                                : "indisponível"}
+                            O SAIFEN recebe o tipo de ocorrência e sua localização atual. Este relato não aciona a polícia nem registra um boletim oficial.
                         </Text>
                         <View style={styles.types}>
                             {TYPES.map((t) => (
                                 <Pressable
                                     key={t}
+                                    disabled={busy || result?.ok}
                                     onPress={() => setCrimeType(t)}
                                     style={[styles.chip, crimeType === t && styles.chipOn]}
                                 >
@@ -72,23 +84,17 @@ export function PanicButton({ coords }: { coords: Coords | null }) {
                         </View>
                         {result ? (
                             <Text style={[styles.body, { color: result.ok ? colors.crtGreen : colors.danger }]}>
-                                {result.ok
-                                    ? result.queued
-                                        ? `Fila local ${result.bo_number}`
-                                        : `BO ${result.bo_number}`
-                                    : result.error === "rate_limited"
-                                      ? `Aguarde ${result.retry_after_sec ?? 120}s`
-                                      : result.error}
+                                {describeResult(result)}
                             </Text>
                         ) : null}
                         <CrtButton
-                            label={busy ? "ENVIANDO…" : "ENVIAR BO"}
+                            label={busy ? "ENVIANDO…" : "ENVIAR AO SAIFEN"}
                             danger
-                            disabled={!coords || busy || result?.ok === true}
+                            disabled={busy || result?.ok === true}
                             onPress={() => void onSend()}
                         />
-                        <CrtButton label="CANCELAR" onPress={close} />
-                    </View>
+                        <CrtButton label={result?.ok ? "FECHAR" : "CANCELAR"} disabled={busy} onPress={close} />
+                    </ScrollView>
                 </View>
             </Modal>
         </>
@@ -122,9 +128,12 @@ const styles = StyleSheet.create({
         padding: 16,
     },
     sheet: {
+        flexGrow: 0,
         backgroundColor: colors.bg,
         borderWidth: 1,
         borderColor: colors.danger,
+    },
+    content: {
         padding: 16,
         gap: 10,
     },
@@ -140,12 +149,7 @@ const styles = StyleSheet.create({
         fontSize: 12,
         lineHeight: 18,
     },
-    dim: {
-        color: colors.textDim,
-        fontFamily: "monospace",
-        fontSize: 11,
-    },
-    types: { flexDirection: "row", gap: 8 },
+    types: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     chip: {
         borderWidth: 1,
         borderColor: colors.accentDim,

@@ -5,5 +5,4 @@ export {
     resetMemory,
     resetSupabaseMock,
     setRpcHandler,
-    setUpsertHandler,
 } from "./state.cjs";

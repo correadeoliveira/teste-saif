@@ -4,6 +4,10 @@ const path = require("path");
 const shims = {
     "react-native": path.join(__dirname, "shims/react-native.cjs"),
     "@react-native-async-storage/async-storage": path.join(__dirname, "shims/async-storage.cjs"),
+    "expo-location": path.join(__dirname, "shims/expo-location.cjs"),
+    "expo-notifications": path.join(__dirname, "shims/expo-notifications.cjs"),
+    "expo": path.join(__dirname, "shims/expo-go.cjs"),
+    "expo-task-manager": path.join(__dirname, "shims/expo-task-manager.cjs"),
     "expo-constants": path.join(__dirname, "shims/expo-constants.cjs"),
     "expo-file-system/legacy": path.join(__dirname, "shims/expo-file-system.cjs"),
     "expo-sharing": path.join(__dirname, "shims/expo-sharing.cjs"),

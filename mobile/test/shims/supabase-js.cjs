@@ -1,9 +1,12 @@
-const { rpc, upsert } = require("../state.cjs");
+const { rpc } = require("../state.cjs");
 
 function createClient() {
     return {
-        rpc,
-        from: () => ({ upsert }),
+        rpc(name, args) {
+            const request = Promise.resolve(rpc(name, args));
+            request.abortSignal = () => request;
+            return request;
+        },
     };
 }
 

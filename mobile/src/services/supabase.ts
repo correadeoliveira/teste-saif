@@ -6,9 +6,21 @@
  * cair no fallback (heatmap.ts → fetch shared/heatmaps/).
  */
 import "react-native-url-polyfill/auto";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import Constants from "expo-constants";
+
+/** Bound mobile network work even when the radio stays connected without internet. */
+export async function withNetworkTimeout<T>(
+    request: (signal: AbortSignal) => PromiseLike<T>
+): Promise<T> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8_000);
+    try {
+        return await request(controller.signal);
+    } finally {
+        clearTimeout(timer);
+    }
+}
 
 type Env = {
     SUPABASE_URL?: string;
@@ -57,9 +69,8 @@ export function getSupabaseClient(): SupabaseClient | null {
 
     _client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
         auth: {
-            storage: AsyncStorage,
-            autoRefreshToken: true,
-            persistSession: true,
+            autoRefreshToken: false,
+            persistSession: false,
             detectSessionInUrl: false,
         },
     });

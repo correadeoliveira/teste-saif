@@ -3,6 +3,7 @@ import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
 
 import { handleLocationSample } from "../services/zoneEngine";
+import { toCoords } from "../services/location";
 
 export const LOCATION_TASK = "SAIFEN_LOCATION_TASK";
 
@@ -16,9 +17,6 @@ if (Platform.OS !== "web") {
         const locations = (data as TaskPayload | undefined)?.locations;
         const last = locations?.[locations.length - 1];
         if (!last) return;
-        await handleLocationSample({
-            lat: last.coords.latitude,
-            lng: last.coords.longitude,
-        });
+        await handleLocationSample(toCoords(last));
     });
 }

@@ -1,16 +1,16 @@
 import { Platform } from "react-native";
+import { isRunningInExpoGo } from "expo";
 import * as Location from "expo-location";
 
-import { flushPanicQueue } from "./crimes";
-import { loadHeatmap } from "./heatmap";
 import { getCurrent, requestBackgroundPermission, requestPermission, watch } from "./location";
-import { configureNotifications } from "./notifications";
+import { configureNotifications, notificationsAllowed } from "./notifications";
 import { LOCATION_TASK } from "../tasks/locationTask";
 import { handleLocationSample } from "./zoneEngine";
 
-export type MonitorMode = "background" | "foreground" | "off";
+export type MonitorMode = "background" | "foreground" | "off" | "sem permissão";
 
 let mode: MonitorMode = "off";
+let tracking: "background" | "foreground" | "off" = "off";
 let stopForeground: (() => void) | null = null;
 const modeListeners = new Set<(m: MonitorMode) => void>();
 
@@ -31,31 +31,39 @@ function setMode(next: MonitorMode): void {
     modeListeners.forEach((fn) => fn(next));
 }
 
-async function cacheHeatmap(): Promise<void> {
-    try {
-        await loadHeatmap();
-    } catch {
-        /* heatmap continua no fallback interno */
-    }
+export async function refreshMonitorPermissions(): Promise<void> {
+    await reconcileMonitor(false);
 }
 
-export async function startZoneMonitor(): Promise<MonitorMode> {
+let starting: Promise<MonitorMode> | undefined;
+
+export function startZoneMonitor(): Promise<MonitorMode> {
+    return reconcileMonitor(true);
+}
+
+function reconcileMonitor(prompt: boolean): Promise<MonitorMode> {
+    starting ??= startTracking(prompt).finally(() => { starting = undefined; });
+    return starting;
+}
+
+async function startTracking(prompt: boolean): Promise<MonitorMode> {
     if (Platform.OS === "web") {
         setMode("off");
         return "off";
     }
 
-    await configureNotifications();
-    const granted = await requestPermission();
+    const alertsEnabled = await (prompt ? configureNotifications() : notificationsAllowed());
+    const granted = prompt ? await requestPermission()
+        : await Location.getForegroundPermissionsAsync().then((p) => p.granted, () => false);
     if (!granted) {
-        setMode("off");
+        await stopZoneMonitor();
         return "off";
     }
 
-    await cacheHeatmap();
-    void flushPanicQueue();
-
-    const bg = await requestBackgroundPermission();
+    // Settings and the OS can revoke "Always" or stop the native task while
+    // the app is away. Reconcile both without asking for permission again.
+    const bg = !isRunningInExpoGo() && (prompt ? await requestBackgroundPermission()
+        : await Location.getBackgroundPermissionsAsync().then((p) => p.granted, () => false));
     if (bg) {
         try {
             const already = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK);
@@ -73,27 +81,52 @@ export async function startZoneMonitor(): Promise<MonitorMode> {
                     },
                 });
             }
-            const here = await getCurrent();
-            await handleLocationSample(here);
-            setMode("background");
-            return "background";
+            stopForeground?.();
+            stopForeground = null;
+            tracking = "background";
+            setMode(alertsEnabled ? tracking : "sem permissão");
+            void evaluateCurrent();
+            return mode;
         } catch {
-            /* Expo Go não roda startLocationUpdatesAsync */
+            // Fall back to a foreground watch if the native task cannot run.
         }
     }
 
+    if (tracking === "background") await stopZoneMonitor();
+    if (tracking === "foreground") {
+        setMode(alertsEnabled ? tracking : "sem permissão");
+        void evaluateCurrent();
+        return mode;
+    }
     stopForeground?.();
     stopForeground = watch((coords) => {
-        void handleLocationSample(coords);
-    }, { distanceInterval: 40, timeInterval: 15_000 });
+        void handleLocationSample(coords).catch(() => {});
+    }, {
+        distanceInterval: 40,
+        timeInterval: 15_000,
+        onUnavailable: () => {
+            tracking = "off";
+            setMode("off");
+        },
+    });
 
-    const here = await getCurrent();
-    await handleLocationSample(here);
-    setMode("foreground");
-    return "foreground";
+    void evaluateCurrent();
+    tracking = "foreground";
+    setMode(alertsEnabled ? tracking : "sem permissão");
+    return mode;
+}
+
+async function evaluateCurrent(): Promise<void> {
+    try {
+        const here = await getCurrent();
+        if (here && mode !== "off") await handleLocationSample(here);
+    } catch {
+        // The location subscription can still deliver the next fix.
+    }
 }
 
 export async function stopZoneMonitor(): Promise<void> {
+    tracking = "off";
     stopForeground?.();
     stopForeground = null;
     try {

@@ -1,138 +1,137 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-import type { HeatPoint } from "./heatmap";
 import { loadCachedHotspots } from "./heatmap";
+import { usableFix, type Coords } from "./location";
 import { notifyCriticalZone } from "./notifications";
-import { getSupabaseClient } from "./supabase";
+import { getSupabaseClient, withNetworkTimeout } from "./supabase";
 import { logOperation } from "./telemetry";
 import {
     classifyZone,
     densityFromHotspots,
     shouldNotifyCritical,
-    ZONE_LABEL,
     ZONE_RADIUS_M,
-    type ZoneLevel,
     type ZoneSnapshot,
 } from "./zone";
 
-const SNAPSHOT_KEY = "saifen.zone.snapshot";
-
+const ZONE_MAX_AGE_MS = 60_000;
+const ALERT_KEY = "saifen.zone.last-alert";
 let snapshot: ZoneSnapshot | null = null;
-const listeners = new Set<(s: ZoneSnapshot) => void>();
-
-function parseLevel(value: unknown, nearbyCount: number, maxDensity: number): ZoneLevel {
-    if (value === "low" || value === "medium" || value === "high" || value === "critical") {
-        return value;
-    }
-    return classifyZone(nearbyCount, maxDensity);
-}
+let lastAlert: ZoneSnapshot | null | undefined;
+let latestFix = 0;
+let publishing = Promise.resolve();
+const listeners = new Set<() => void>();
 
 export function getZoneSnapshot(): ZoneSnapshot | null {
-    return snapshot;
+    if (!snapshot) return null;
+    const age = Date.now() - Date.parse(snapshot.at);
+    return age >= 0 && age < ZONE_MAX_AGE_MS ? snapshot : null;
 }
 
-export function subscribeZone(listener: (s: ZoneSnapshot) => void): () => void {
-    listeners.add(listener);
-    if (snapshot) listener(snapshot);
+// Expire the HUD even if the OS stops delivering fixes without revoking permission.
+export function subscribeZone(listener: (s: ZoneSnapshot | null) => void): () => void {
+    let expiry: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => {
+        clearTimeout(expiry);
+        const current = getZoneSnapshot();
+        listener(current);
+        if (current) {
+            const remaining = Date.parse(current.at) + ZONE_MAX_AGE_MS - Date.now();
+            expiry = setTimeout(refresh, Math.max(0, remaining));
+        }
+    };
+    listeners.add(refresh);
+    refresh();
     return () => {
-        listeners.delete(listener);
+        clearTimeout(expiry);
+        listeners.delete(refresh);
     };
 }
 
-function emit(next: ZoneSnapshot): void {
-    snapshot = next;
-    void AsyncStorage.setItem(SNAPSHOT_KEY, JSON.stringify(next)).catch(() =>
-        logOperation("zone_evaluate", "error")
-    );
-    listeners.forEach((fn) => fn(next));
-}
-
-async function loadPersistedSnapshot(): Promise<ZoneSnapshot | null> {
-    if (snapshot) return snapshot;
+async function loadLastAlert(): Promise<ZoneSnapshot | null> {
     try {
-        const raw = await AsyncStorage.getItem(SNAPSHOT_KEY);
+        // Old snapshots described the latest GPS reading, not a delivered alert.
+        await AsyncStorage.removeItem("saifen.zone.snapshot");
+        const raw = await AsyncStorage.getItem(ALERT_KEY);
         if (!raw) return null;
         const parsed = JSON.parse(raw) as ZoneSnapshot;
-        // Older persisted snapshots could contain demo hotspots.
-        if (parsed?.source === "supabase" && parsed.level && Number.isFinite(parsed.lat)
+        if (parsed?.level === "critical" && Number.isFinite(parsed.lat)
             && Number.isFinite(parsed.lng) && Number.isFinite(Date.parse(parsed.at))) {
-            snapshot = parsed;
             return parsed;
         }
     } catch {
-        return null;
+        logOperation("zone_evaluate", "error");
     }
     return null;
 }
 
-export async function evaluateCoords(lat: number, lng: number): Promise<ZoneSnapshot> {
-    const at = new Date().toISOString();
-    const client = getSupabaseClient();
-    if (client) {
-        try {
-            const { data, error } = await client.rpc("zone_risk", {
-                p_lat: lat,
-                p_lng: lng,
-                p_radius_meters: ZONE_RADIUS_M,
-            });
+export async function evaluateCoords(lat: number, lng: number, timestamp = Date.now()): Promise<ZoneSnapshot> {
+    const at = new Date(timestamp).toISOString();
+    try {
+        const client = getSupabaseClient();
+        if (client) {
+            const { data, error } = await withNetworkTimeout((signal) => client.rpc("zone_risk", {
+                p_lat: lat, p_lng: lng, p_radius_meters: ZONE_RADIUS_M,
+            }).abortSignal(signal));
             if (!error && data && typeof data === "object") {
-                const row = data as {
-                    nearby_count?: number;
-                    max_density?: number;
-                    level?: string;
-                };
-                const { nearby_count: nearbyCount, max_density: maxDensity } = row;
-                if (typeof nearbyCount !== "number" || !Number.isInteger(nearbyCount)
-                    || nearbyCount < 0 || typeof maxDensity !== "number"
-                    || !Number.isFinite(maxDensity) || maxDensity < 0 || maxDensity > 1) {
+                const { nearby_count: nearbyCount, max_density: maxDensity, level } = data;
+                if (level === "unknown") {
+                    return { level, source: "unknown", nearbyCount: 0, maxDensity: 0, lat, lng, at };
+                }
+                if (!Number.isInteger(nearbyCount) || nearbyCount < 0 || !Number.isFinite(maxDensity)
+                    || maxDensity < 0 || maxDensity > 1 || level !== classifyZone(nearbyCount, maxDensity)) {
                     throw new Error("invalid_zone");
                 }
-                return {
-                    level: parseLevel(row.level, nearbyCount, maxDensity),
-                    source: "supabase",
-                    nearbyCount,
-                    maxDensity,
-                    lat,
-                    lng,
-                    at,
-                };
+                return { level, source: "supabase", nearbyCount, maxDensity, lat, lng, at };
             }
-        } catch {
-            /* cai no fallback de hotspots */
         }
+    } catch {
+        /* The verified cache can still provide a density estimate. */
     }
 
-    const points: HeatPoint[] = await loadCachedHotspots();
+    const points = await loadCachedHotspots();
     const maxDensity = densityFromHotspots(lat, lng, points);
     return {
-        level: classifyZone(0, maxDensity),
-        source: points.length ? "hotspots" : "unknown",
+        level: maxDensity === null ? "unknown" : classifyZone(0, maxDensity),
+        source: maxDensity === null ? "unknown" : "hotspots",
         nearbyCount: 0,
-        maxDensity,
-        lat,
-        lng,
-        at,
+        maxDensity: maxDensity ?? 0,
+        lat, lng, at,
     };
 }
 
-export async function handleLocationSample(coords: {
-    lat: number;
-    lng: number;
-}): Promise<ZoneSnapshot> {
-    const previous = snapshot ?? (await loadPersistedSnapshot());
-    const started = Date.now();
-    const next = await evaluateCoords(coords.lat, coords.lng);
-    if (previous?.source !== next.source || previous?.level !== next.level) {
+async function publish(next: ZoneSnapshot, started: number): Promise<void> {
+    if (lastAlert === undefined) lastAlert = await loadLastAlert();
+    if (Date.parse(next.at) < Math.trunc(latestFix)) return;
+    if (snapshot?.source !== next.source || snapshot?.level !== next.level) {
         const source = next.source === "hotspots" ? "cache" : next.source;
         logOperation("zone_evaluate", source === "unknown" ? "unavailable" : "ok", {
             source, durationMs: Date.now() - started,
         });
     }
-    if (next.source !== "unknown" && shouldNotifyCritical(previous, next)) {
-        await notifyCriticalZone(
-            `Risco ${ZONE_LABEL[next.level]} nesta área. ${next.nearbyCount} BO(s) num raio de ${ZONE_RADIUS_M} m.`
-        ).catch(() => logOperation("zone_evaluate", "error"));
+    snapshot = next;
+    listeners.forEach((fn) => fn());
+    if (shouldNotifyCritical(lastAlert, next)) {
+        const body = next.source === "hotspots"
+            ? "Densidade crítica estimada pelo mapa local."
+            : `Risco crítico nesta área. ${next.nearbyCount} ocorrência(s) em ${ZONE_RADIUS_M} m.`;
+        if (await notifyCriticalZone(body)) {
+            lastAlert = { ...next, at: new Date().toISOString() };
+            await AsyncStorage.setItem(ALERT_KEY, JSON.stringify(lastAlert));
+        }
+    } else if (lastAlert && next.level !== "critical" && next.level !== "unknown") {
+        lastAlert = null;
+        await AsyncStorage.removeItem(ALERT_KEY);
     }
-    emit(next);
-    return next;
+}
+
+export async function handleLocationSample(coords: Coords): Promise<void> {
+    // Parallel RPCs may complete out of order. Only publish the newest fix,
+    // and serialize alert decisions so they share the last successful delivery.
+    if (!usableFix(coords, ZONE_MAX_AGE_MS) || coords.timestamp <= latestFix) return;
+    latestFix = coords.timestamp;
+    const started = Date.now();
+    const next = await evaluateCoords(coords.lat, coords.lng, coords.timestamp);
+    if (coords.timestamp < latestFix || !usableFix(coords, ZONE_MAX_AGE_MS)) return;
+    publishing = publishing.then(() => publish(next, started)).catch(() => logOperation("zone_evaluate", "error"));
+    await publishing;
 }
