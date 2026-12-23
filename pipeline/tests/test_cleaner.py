@@ -121,3 +121,42 @@ def test_clean_duplicate_bo():
     df_keep = cleaner.clean(_fake_raw(extra), drop_duplicate_bo=False)
     assert len(df_dedup) == 2
     assert len(df_keep) == 3
+
+
+def test_bo_keys_keep_latest_valid_version_and_each_missing_number():
+    row = _fake_raw().iloc[0].to_dict()
+    raw = pd.DataFrame(
+        [
+            row,
+            {**row, "VERSAO": 2, "RUBRICA": "Roubo"},
+            {**row, "VERSAO": 3, "LATITUDE": None},
+            *[{**row, "NUM_BO": value} for value in (None, None, " ")],
+        ]
+    )
+    data = cleaner.clean(raw)
+    assert len(data) == 4
+    assert data["event_id"].is_unique
+    assert data["bo_number"].isna().sum() == 3
+    assert data["crime_type"].iloc[0] == "roubo"
+
+
+def test_risk_excludes_noncriminal_and_administrative_rubrics():
+    row = _fake_raw().iloc[0].to_dict()
+    rubrics = [
+        "Perda/Extravio",
+        "Outros não criminal",
+        "Outros nao criminal",
+        "Localização/Apreensão de veículo",
+        "Entrega de objeto localizado/apreendido",
+        None,
+        "",
+        "Estelionato",
+        "Furto",
+    ]
+    raw = pd.DataFrame(
+        [{**row, "NUM_BO": str(i), "RUBRICA": label} for i, label in enumerate(rubrics)]
+    )
+    assert len(cleaner.clean(raw, heatmap_ready=False)) == len(raw)
+    data = cleaner.clean(raw)
+    assert data["crime_type"].tolist() == ["outros", "furto"]
+    assert data.attrs["drop_reasons"]["excluded_nature"] == 7

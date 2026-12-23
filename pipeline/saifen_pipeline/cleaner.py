@@ -12,6 +12,7 @@ Responsabilidades:
 from __future__ import annotations
 
 import hashlib
+import re
 from datetime import datetime, timezone
 from typing import Final
 
@@ -19,6 +20,14 @@ import pandas as pd
 
 from saifen_pipeline import config
 from saifen_pipeline.adapters import detect_adapter
+
+# Rubricas de perda, registro administrativo ou acidente sem crime declarado.
+EXCLUDED_NATURE = re.compile(
+    r"^(?:perda\b|extravio\b|localiza[çc][ãa]o\s*/\s*apreens[ãa]o\b|"
+    r"entrega de (?:ve[íi]culo|objeto) localizado|cumprimento de mandado\b|"
+    r"colis[ãa]o$|atropelamento$|morte suspeita$)|\bn[ãa]o[- ]crimin(?:al|oso)\b",
+    re.IGNORECASE,
+)
 
 CLEAN_COLUMNS: Final[list[str]] = [
     "event_id",
@@ -106,6 +115,8 @@ def _extract_hour(hora: object) -> int | None:
 
 def _event_id(row: pd.Series) -> str:
     key = f"{row.get('bo_number')}|{row.get('versao')}|{row.get('ano_bo')}|{row.get('lat')}|{row.get('lng')}"
+    if pd.isna(row["bo_number"]):
+        key += f"|{row['source_file']}|{row.name}"
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
 
 
@@ -174,7 +185,7 @@ def clean(
     df["lng"] = pd.to_numeric(df["lng"], errors="coerce")
     df["geo_quality"] = _tag_geo_quality(df, bbox=bbox)
 
-    df["crime_type_raw"] = df["crime_type_raw"].astype("string")
+    df["crime_type_raw"] = df["crime_type_raw"].astype("string").str.strip()
     df["crime_type"] = df["crime_type_raw"].map(_to_crime_type)
     df["occurred_at"] = pd.to_datetime(df["occurred_at_raw"], errors="coerce")
 
@@ -192,7 +203,7 @@ def clean(
     df["source_year"] = source_year
     df["source_file"] = df["source_file"].astype("string")
     df["ingestion_timestamp"] = ingested_at
-    df["event_id"] = df.apply(_event_id, axis=1)
+    df["bo_number"] = df["bo_number"].astype("string").str.strip().replace("", pd.NA)
 
     drop_reasons: dict[str, int] = {
         "geo_missing": int((df["geo_quality"] == "missing").sum()),
@@ -205,15 +216,24 @@ def clean(
         drop_reasons["outside_source_year"] = int((~in_year).sum())
         df = df.loc[in_year].copy()
 
-    if drop_duplicate_bo:
-        before = len(df)
-        key_cols = [c for c in ("bo_number", "versao", "ano_bo") if c in df.columns]
-        if key_cols and df["bo_number"].notna().any():
-            df = df.drop_duplicates(subset=key_cols, keep="first")
-        drop_reasons["duplicate_bo"] = before - len(df)
-
     if heatmap_ready:
         df = df.loc[df["geo_quality"] == "valid"].copy()
+        excluded = df["crime_type_raw"].str.contains(EXCLUDED_NATURE, na=True)
+        excluded |= df["crime_type_raw"].eq("")
+        drop_reasons["excluded_nature"] = int(excluded.sum())
+        df = df.loc[~excluded].copy()
+
+    if drop_duplicate_bo:
+        before = len(df)
+        # A chave de crimes no PostGIS é o BO. Um identificador ausente
+        # não permite concluir que dois registros são a mesma ocorrência.
+        versions = pd.to_numeric(df["versao"], errors="coerce").fillna(-1)
+        latest = versions.groupby(df["bo_number"]).transform("max")
+        df = df.loc[df["bo_number"].isna() | versions.eq(latest)]
+        df = df.loc[df["bo_number"].isna() | ~df["bo_number"].duplicated()].copy()
+        drop_reasons["duplicate_bo"] = before - len(df)
+
+    df["event_id"] = df.apply(_event_id, axis=1) if len(df) else None
 
     out = df[[c for c in CLEAN_COLUMNS if c in df.columns]].reset_index(drop=True)
     out.attrs["rows_in"] = rows_in

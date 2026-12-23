@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from saifen_pipeline import config, publish
 from saifen_pipeline.cli import main
+from saifen_pipeline.integrations import supabase
 from tests.conftest import write_celulares_xlsx
 
 
@@ -129,3 +132,75 @@ def test_restart_recovers_an_interrupted_publication(workspace, monkeypatch):
     assert update() == 0
     assert manifest() == before
     assert publish.current_fingerprint() == before["fingerprint"]
+
+
+def test_point_budget_changes_the_published_run_without_changing_the_fit(workspace):
+    assert update("--point-max", "5") == 0
+    first = manifest()
+    path = workspace / "heatmaps/heatmap_points.json"
+    assert json.loads(path.read_text())["count"] == 5
+
+    assert update("--point-max", "8") == 0
+    assert json.loads(path.read_text())["count"] == 8
+    assert manifest()["fingerprint"] != first["fingerprint"]
+
+
+def test_remote_publication_uses_complete_validated_snapshot(workspace, monkeypatch):
+    assert update("--grid-size", "100") == 0
+    calls = []
+
+    def rpc(name, params):
+        calls.append((name, params))
+        if name == "publish_ssp":
+            expected = calls[0][1]
+            data = {
+                "run_id": expected["p_run_id"],
+                "crimes": expected["p_crime_count"],
+                "cells": expected["p_cell_count"],
+            }
+        else:
+            data = "publication-id"
+        return SimpleNamespace(execute=lambda: SimpleNamespace(data=data))
+
+    monkeypatch.setattr(supabase, "get_client", lambda: SimpleNamespace(rpc=rpc))
+    monkeypatch.setattr(supabase, "CHUNK_SIZE", 7)
+    monkeypatch.setattr(sys, "argv", ["saifen-supabase", "--truncate"])
+    assert supabase.main() == 0
+    assert calls[0][0] == "begin_ssp_publication"
+    assert calls[-1] == ("publish_ssp", {"p_publication_id": "publication-id"})
+    batches = [args for name, args in calls if name == "stage_ssp_batch"]
+    crimes = [batch for batch in batches if batch["p_kind"] == "crimes"]
+    grid = [batch for batch in batches if batch["p_kind"] == "grid"]
+    assert [batch["p_offset"] for batch in crimes] == list(range(0, 40, 7))
+    assert all(row["bo_number"] for batch in crimes for row in batch["p_rows"])
+    assert grid[0]["p_rows"][0]["cell"].startswith("SRID=4326;POLYGON(")
+
+    calls.clear()
+    monkeypatch.setattr(sys, "argv", ["saifen-supabase", "--grid-only"])
+    assert supabase.main() == 0
+    assert calls[0][1]["p_crime_count"] is None
+    assert all(args["p_kind"] == "grid" for name, args in calls if name == "stage_ssp_batch")
+
+    calls.clear()
+    (workspace / "summary.json").write_text("{}")
+    assert supabase.main() == 1
+    assert not calls
+
+
+def test_remote_publication_stops_at_failed_batch_and_keeps_credentials_private(
+    workspace, monkeypatch, capsys
+):
+    assert update() == 0
+    calls = []
+
+    def rpc(name, params):
+        calls.append(name)
+        if name == "stage_ssp_batch":
+            raise RuntimeError("secret-service-key")
+        return SimpleNamespace(execute=lambda: SimpleNamespace(data="publication-id"))
+
+    monkeypatch.setattr(supabase, "get_client", lambda: SimpleNamespace(rpc=rpc))
+    monkeypatch.setattr(sys, "argv", ["saifen-supabase", "--crimes-only"])
+    assert supabase.main() == 1
+    assert calls == ["begin_ssp_publication", "stage_ssp_batch"]
+    assert "secret-service-key" not in capsys.readouterr().err

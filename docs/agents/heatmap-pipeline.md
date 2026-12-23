@@ -1,7 +1,7 @@
 # Playbook de atualização do heatmap SSP-SP
 
 Rode da raiz do monorepo. O caminho padrão lê a fonte SSP-SP 2026 e
-publica um heatmap KDE com bandwidth Scott. Os apps consomem o artefato
+publica um heatmap KDE com kernel de 250 m. Os apps consomem o artefato
 publicado pelo CLI.
 
 ## Fonte e ambiente
@@ -24,6 +24,13 @@ O evento `ingest.ok` informa arquivo, SHA-256, total de linhas e contagem
 de coordenadas vazias e zeradas. O manifesto local fica em
 `data/raw/manifest.json`. Em caso de schema inválido, corrija a fonte e
 repita a ingestão.
+
+O filtro de risco exclui perdas, extravios, rubricas não criminais,
+administrativas e vazias. O contador `excluded_nature` mostra quantas
+linhas foram retiradas antes da deduplicação. Prevalece a maior versão
+elegível por número de BO. Cada linha sem número é mantida individualmente.
+Os [critérios da pipeline](../../pipeline/README.md#critérios-de-seleção)
+detalham o recorte.
 
 ## Atualização e verificação
 
@@ -58,6 +65,11 @@ mais ampla disponível e mostram qual foi carregada. O peso KDE é relativo à
 distribuição da fatia. O mapa descreve incidência observada de BOs
 georreferenciados.
 
+Confira todas as fatias listadas no manifesto, os arquivos obrigatórios
+e seus hashes com `python -m pytest -q pipeline/tests/test_shared_contract.py`.
+O workflow executa essa verificação depois de gerar os dados. Para sincronizar
+com PostGIS, siga o [fluxo de publicação em lotes privados](../../pipeline/README.md#publicação-opcional-no-supabase).
+
 ## Avaliação e diagnóstico
 
 ```bash
@@ -71,10 +83,12 @@ Use `evaluate --compare` para comparar a contagem e as variantes KDE com
 a grade fixa. O [README do pipeline](../../pipeline/README.md) explica a
 métrica, o corte temporal e os resultados na fonte 2026.
 
-`--bandwidth` aceita `scott`, `silverman` ou um fator numérico de
-covariância. `--bandwidth-m` usa um kernel métrico isotrópico. Os ajustes
-experimentais ficam disponíveis pela CLI. O update padrão usa Scott e o
-modelo `kriging` é reservado para uma implementação futura.
+Use `--bandwidth-m` para ajustar o alcance do kernel em metros. Use
+`--bandwidth scott` para reproduzir a configuração anterior. `--bandwidth`
+também aceita `silverman` ou um fator numérico de covariância.
+`--sample-max` controla a amostra de treino e `--point-max` define o limite
+de pontos no JSON geral. Os recortes por tipo e por tipo e período usam
+até metade e um quarto desse limite, respectivamente.
 
 ## Recuperação e CI
 

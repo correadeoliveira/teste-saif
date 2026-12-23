@@ -54,7 +54,7 @@ def write_heatmap_points(
     payload = {
         "meta": _meta(meta_extra),
         "count": len(points),
-        "points": points,
+        "points": [[round(lat, 5), round(lng, 5), round(weight, 4)] for lat, lng, weight in points],
     }
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -75,12 +75,13 @@ def grid_to_geojson(
     Células abaixo de `min_density` são descartadas para enxugar o JSON.
     """
     xi, yi, zi = grid.xi, grid.yi, grid.zi
-    dx = float(xi[1] - xi[0]) if len(xi) > 1 else 0.0
-    dy = float(yi[1] - yi[0]) if len(yi) > 1 else 0.0
+    west, south, east, north = grid.bbox
+    x_edges = np.r_[west, (xi[1:] + xi[:-1]) / 2, east]
+    y_edges = np.r_[south, (yi[1:] + yi[:-1]) / 2, north]
 
     features: list[dict[str, Any]] = []
-    for i, y in enumerate(yi):
-        for j, x in enumerate(xi):
+    for i in range(len(yi)):
+        for j in range(len(xi)):
             d = float(zi[i, j])
             if d < min_density:
                 continue
@@ -92,11 +93,11 @@ def grid_to_geojson(
                         "type": "Polygon",
                         "coordinates": [
                             [
-                                [x, y],
-                                [x + dx, y],
-                                [x + dx, y + dy],
-                                [x, y + dy],
-                                [x, y],
+                                [x_edges[j], y_edges[i]],
+                                [x_edges[j + 1], y_edges[i]],
+                                [x_edges[j + 1], y_edges[i + 1]],
+                                [x_edges[j], y_edges[i + 1]],
+                                [x_edges[j], y_edges[i]],
                             ]
                         ],
                     },

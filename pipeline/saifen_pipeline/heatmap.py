@@ -31,6 +31,8 @@ def generate_artifacts(
     write_crimes: bool = True,
     output_dir: Path | None = None,
 ) -> list[Path]:
+    if sample_max < 1:
+        raise ValueError("O limite de pontos deve ser positivo.")
     dest = output_dir or config.HEATMAP_DIR
     outputs: list[Path] = []
 
@@ -73,11 +75,11 @@ def generate_artifacts(
     if per_type and "crime_type" in df.columns:
         for crime_type in config.HEATMAP_CRIME_TYPES:
             subset = df[df["crime_type"] == crime_type]
-            fit_slice(subset, crime_type, "all", max(sample_max // 2, 100))
+            fit_slice(subset, crime_type, "all", max(sample_max // 2, 1))
             if per_period and "period" in subset.columns:
                 for period in config.PERIODS:
                     subset_period = subset[subset["period"] == period]
-                    fit_slice(subset_period, crime_type, period, max(sample_max // 4, 50))
+                    fit_slice(subset_period, crime_type, period, max(sample_max // 4, 1))
 
     if write_crimes:
         keep = ("crime_type", "period", "occurred_at", "neighborhood")

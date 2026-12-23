@@ -14,7 +14,7 @@ from saifen_pipeline.models.base import SpatialModel
 
 class KDEModel(SpatialModel):
     name = "kde"
-    version = "0.3.0"
+    version = config.PIPELINE_VERSION
 
     def __init__(
         self,

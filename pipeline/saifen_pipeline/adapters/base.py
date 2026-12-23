@@ -31,10 +31,14 @@ def detect_adapter(df: pd.DataFrame) -> SourceAdapter:
     from saifen_pipeline.adapters.spdados import SpDadosAdapter
 
     cols = {normalize_column_name(c) for c in df.columns}
+    source = str(df.attrs.get("source_file", "")).lower()
+    if SpDadosAdapter.matches(cols) or (
+        CelularesAdapter.matches(cols)
+        and (source.startswith("spdadoscriminais") or "DATA_OCORRENCIA" in cols)
+    ):
+        return SpDadosAdapter()
     if CelularesAdapter.matches(cols):
         return CelularesAdapter()
-    if SpDadosAdapter.matches(cols):
-        return SpDadosAdapter()
     raise ValueError(
         "Schema SSP desconhecido. Esperado produto 'celulares' (RUBRICA) "
         f"ou 'spdados' (NATUREZA_APURADA). Colunas: {sorted(cols)[:20]}"

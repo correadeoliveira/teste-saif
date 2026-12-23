@@ -58,28 +58,18 @@ def list_candidate_files(raw_dir: Path | None = None, year: int | None = None) -
     if spdados:
         return spdados
     celulares = sorted(raw_dir.glob(f"CelularesSubtraidos_{year}.xlsx"))
-    if celulares:
-        return celulares
-    # fallback: qualquer xlsx do ano / padrão conhecido
-    all_xlsx = sorted(p for p in raw_dir.glob("*.xlsx") if not p.name.startswith("~$"))
-    return all_xlsx
+    return celulares
 
 
 def resolve_source(raw_dir: Path | None = None, year: int | None = None) -> Path:
     files = list_candidate_files(raw_dir, year)
     if not files:
         raise FileNotFoundError(
-            f"Nenhum .xlsx em {raw_dir or config.RAW_DIR}. "
-            "Baixe SPDadosCriminais_2026.xlsx ou CelularesSubtraidos_2026.xlsx "
+            f"Fonte SSP ausente em {raw_dir or config.RAW_DIR}. "
+            f"Baixe SPDadosCriminais_{year or config.SOURCE_YEAR}.xlsx "
+            f"ou CelularesSubtraidos_{year or config.SOURCE_YEAR}.xlsx "
             "em https://www.ssp.sp.gov.br/estatistica/consultas e coloque em data/raw/."
         )
-    # Preferência: spdados > celulares (plano)
-    spdados = [p for p in files if detect_product(p) == "spdados"]
-    if spdados:
-        return spdados[0]
-    celulares = [p for p in files if detect_product(p) == "celulares"]
-    if celulares:
-        return celulares[0]
     return files[0]
 
 

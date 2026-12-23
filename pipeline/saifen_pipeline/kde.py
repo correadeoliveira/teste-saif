@@ -23,6 +23,7 @@ from typing import Literal
 
 import numpy as np
 import pandas as pd
+from scipy.spatial import cKDTree
 from scipy.spatial.distance import cdist
 from scipy.stats import gaussian_kde
 
@@ -78,11 +79,14 @@ class FittedKDE:
         if not np.isfinite(self.points).all():
             raise ValueError("KDE requer coordenadas finitas.")
         self.kde = None
+        self.metric_tree: cKDTree | None = None
         if bandwidth_m is not None:
             if not np.isfinite(bandwidth_m) or bandwidth_m <= 0:
                 raise ValueError("Bandwidth em metros deve ser positivo e finito.")
             self.metric_points = self._to_meters(self.points)
             self.factor = bandwidth_m
+            if bandwidth_m <= 1000:
+                self.metric_tree = cKDTree(self.metric_points)
         else:
             if not isinstance(bandwidth, str) and (not np.isfinite(bandwidth) or bandwidth <= 0):
                 raise ValueError("Bandwidth KDE deve ser um fator positivo e finito.")
@@ -105,22 +109,43 @@ class FittedKDE:
 
         # The constant kernel denominator cancels when scores are normalized.
         metric_points = self._to_meters(points)
+        if self.metric_tree is not None:
+            return self._score_neighbors(metric_points, self.metric_tree)
+
         scores = np.empty(len(points))
         for start in range(0, len(points), 256):
             rows = slice(start, start + 256)
             distances = cdist(metric_points[rows], self.metric_points, metric="sqeuclidean")
-            distances *= -0.5 / self.factor**2
+            distances /= self.factor
+            distances /= self.factor
+            distances *= -0.5
             np.exp(distances, out=distances)
             scores[rows] = distances.mean(axis=1)
+        return scores
+
+    def _score_neighbors(self, points: np.ndarray, tree: cKDTree) -> np.ndarray:
+        # At 5 sigma an omitted kernel contributes less than four millionths.
+        radius = 5 * self.factor
+        chunk_size = max(1, min(128, 500_000 // tree.n))
+        scores = np.empty(len(points))
+        for start in range(0, len(points), chunk_size):
+            chunk = points[start : start + chunk_size]
+            pairs = cKDTree(chunk).sparse_distance_matrix(tree, radius, output_type="ndarray")
+            weights = np.exp(-0.5 * (pairs["v"] / self.factor) ** 2)
+            scores[start : start + len(chunk)] = (
+                np.bincount(pairs["i"], weights=weights, minlength=len(chunk)) / tree.n
+            )
         return scores
 
     def point_heatmap(self, sample_max: int | None) -> list[list[float]]:
         points = self.points
         if sample_max is not None and len(points) > sample_max:
-            idx = np.random.default_rng(self.seed).choice(
-                len(points), size=sample_max, replace=False
-            )
-            points = points[idx]
+            order = np.random.default_rng(self.seed).permutation(len(points))
+            cells = np.floor((points[order] - np.array(config.SP_BBOX[:2])) / config.GRID_CELL_DEG)
+            _, first = np.unique(cells, axis=0, return_index=True)
+            representatives = order[np.sort(first)]
+            remaining = np.delete(order, first)[: max(0, sample_max - len(first))]
+            points = points[np.concatenate((representatives, remaining))[:sample_max]]
         if not len(points):
             return []
         lngs, lats = points.T
@@ -130,8 +155,10 @@ class FittedKDE:
     def grid_density(self, bbox: tuple[float, float, float, float], grid_size: int) -> KDEGrid:
         if grid_size < 2:
             raise ValueError("grid_size deve ser pelo menos 2.")
-        xi = np.linspace(bbox[0], bbox[2], grid_size)
-        yi = np.linspace(bbox[1], bbox[3], grid_size)
+        x_edges = np.linspace(bbox[0], bbox[2], grid_size + 1)
+        y_edges = np.linspace(bbox[1], bbox[3], grid_size + 1)
+        xi = (x_edges[:-1] + x_edges[1:]) / 2
+        yi = (y_edges[:-1] + y_edges[1:]) / 2
         xx, yy = np.meshgrid(xi, yi)
         scores = self.score(yy.ravel(), xx.ravel()).reshape(yy.shape)
         return KDEGrid(

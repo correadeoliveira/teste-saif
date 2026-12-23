@@ -69,12 +69,14 @@ TIME_SLOTS = {
 # ─── Parâmetros padrão do KDE ──────────────────────────────────────
 KDE_GRID_SIZE: int = 200  # 200x200 células no GeoJSON grid
 KDE_BANDWIDTH: str | float = "scott"  # 'scott' | 'silverman' | float
+KDE_DEPLOY_BANDWIDTH_M: float = 250.0
+HEATMAP_POINT_MAX: int = 5_000
 KDE_MIN_DENSITY: float = 0.05  # threshold para descartar células vazias (mantém payload enxuto)
 
 # Grade ~H3 res 8 (~0,7 km²). 0.0065° ≈ 720 m na latitude de SP.
 GRID_CELL_DEG: float = 0.0065
 SOURCE_YEAR: int = 2026
-PIPELINE_VERSION: str = "0.3.0"
+PIPELINE_VERSION: str = "0.5.0"
 
 DISCLAIMER: str = (
     "Incidência observada de boletins de ocorrência georreferenciados. "

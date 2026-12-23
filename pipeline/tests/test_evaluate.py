@@ -82,3 +82,16 @@ def test_fixed_metric_kernel_reaches_expected_weight_one_bandwidth_away():
     fitted = FittedKDE(np.full(3, origin), longitudes, "scott", 500, 3, 42)
     targets = np.array([origin, origin + 500 / 111_320])
     assert np.allclose(fitted.score(targets, np.full(2, -46.63)), [1, np.exp(-0.5)])
+
+
+def test_indexed_kernel_agrees_with_the_dense_reference():
+    from saifen_pipeline.kde import FittedKDE
+
+    lats = np.array([-23.55, -23.549, -23.55, -23.565])
+    lngs = np.array([-46.635, -46.63, -46.635, -46.64])
+    fitted = FittedKDE(lats, lngs, "scott", 250, None, 42)
+    targets = np.array([-23.55, -23.56, -23.57, -23.40])
+    scores = fitted.score(targets, lngs)
+    fitted.metric_tree = None
+    reference = fitted.score(targets, lngs)
+    assert np.allclose(scores, reference, rtol=0, atol=4e-6)

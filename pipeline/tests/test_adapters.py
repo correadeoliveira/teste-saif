@@ -31,6 +31,24 @@ def test_spdados_adapter(spdados_xlsx):
     assert df.iloc[0]["source"] == "spdados"
 
 
+def test_spdados_with_rubrica_keeps_its_date_period_and_approved_year():
+    raw = pd.DataFrame(
+        {
+            "LATITUDE": [-23.55, -23.56],
+            "LONGITUDE": [-46.63, -46.62],
+            "DATA_OCORRENCIA": ["2025-12-31", "2026-01-01"],
+            "PERIODO_OCORRENCIA": ["Noite", "Manhã"],
+            "RUBRICA": ["Furto", "Roubo"],
+        }
+    )
+    df = clean(raw)
+    assert df["source"].tolist() == ["spdados"]
+    assert df["period"].tolist() == ["manha"]
+    assert df["occurred_at"].dt.year.tolist() == [2026]
+    raw["NATUREZA_APURADA"] = ["Roubo", "Furto"]
+    assert clean(raw)["crime_type"].tolist() == ["furto"]
+
+
 def test_year_filter_drops_old_dates(celulares_xlsx):
     raw = load_ssp_xlsx(celulares_xlsx)
     raw = pd.concat(

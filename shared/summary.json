@@ -1,51 +1,51 @@
 {
   "meta": {
     "generator": "saifen_pipeline",
-    "generated_at": "2026-11-17T08:13:05+00:00",
-    "version": "0.3.0",
+    "generated_at": "2026-12-23T02:12:16+00:00",
+    "version": "0.5.0",
     "disclaimer": "Incidência observada de boletins de ocorrência georreferenciados. Não é probabilidade individual nem a estatística oficial RES 160/516."
   },
-  "total_incidents": 55611,
+  "total_incidents": 48342,
   "by_crime_type": {
-    "furto": 28476,
-    "roubo": 18863,
-    "outros": 8272
+    "furto": 28533,
+    "roubo": 19101,
+    "outros": 708
   },
   "by_period": {
-    "noite": 19804,
-    "tarde": 15665,
-    "manha": 11754,
-    "madrugada": 8223,
-    "nan": 165
+    "noite": 17660,
+    "tarde": 13453,
+    "manha": 10005,
+    "madrugada": 7058,
+    "None": 166
   },
   "top_neighborhoods": {
-    "PINHEIROS": 2167,
-    "CENTRO": 1310,
-    "BELA VISTA": 1255,
-    "VILA MARIANA": 1200,
-    "SANTO AMARO": 1097,
-    "REPUBLICA": 1029,
-    "CONSOLACAO": 966,
-    "ITAIM BIBI": 958,
-    "BARRA FUNDA": 916,
-    "JARDIM PAULISTA": 867,
-    "CAPAO REDONDO": 817,
-    "SANTANA": 801,
-    "SANTA CECILIA": 742,
-    "LIBERDADE": 702,
-    "CONSOLAÇÃO": 697
+    "PINHEIROS": 2043,
+    "BELA VISTA": 1146,
+    "VILA MARIANA": 1103,
+    "CENTRO": 1101,
+    "SANTO AMARO": 995,
+    "REPUBLICA": 955,
+    "CONSOLACAO": 889,
+    "ITAIM BIBI": 873,
+    "BARRA FUNDA": 859,
+    "JARDIM PAULISTA": 779,
+    "CAPAO REDONDO": 743,
+    "SANTANA": 706,
+    "SANTA CECILIA": 691,
+    "CONSOLAÇÃO": 677,
+    "LIBERDADE": 659
   },
   "top_phone_brands": {
-    "Apple": 23271,
-    "Samsung": 16135,
-    "Motorola": 8689,
-    "Xiaomi": 4839,
-    "Outros": 2209,
-    "LG": 171,
-    "Positivo": 70,
-    "Multilaser": 54,
-    "Asus": 47,
-    "Nokia": 27
+    "Apple": 21826,
+    "Samsung": 13509,
+    "Motorola": 7067,
+    "Xiaomi": 3826,
+    "Outros": 1802,
+    "LG": 125,
+    "Positivo": 45,
+    "Asus": 39,
+    "Huawei": 21,
+    "Nokia": 21
   },
   "date_range": {
     "min": "2026-01-01 00:00:00",
@@ -62,7 +62,8 @@
     "geo_zero": 7237,
     "geo_out_of_bbox": 25869,
     "outside_source_year": 3887,
-    "duplicate_bo": 20903
+    "excluded_nature": 9327,
+    "duplicate_bo": 8378
   },
   "source": "celulares",
   "disclaimer": "Incidência observada de boletins de ocorrência georreferenciados. Não é probabilidade individual nem a estatística oficial RES 160/516."

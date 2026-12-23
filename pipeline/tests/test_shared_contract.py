@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from saifen_pipeline import publish
+
 jsonschema = pytest.importorskip("jsonschema")
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -26,6 +28,7 @@ def test_current_run_matches_schema():
     payload = _load(ROOT / "shared" / "current_run.json")
     _validator("current_run.schema.json").validate(payload)
     assert payload["model"] == "kde"
+    assert publish.current_fingerprint() == payload["fingerprint"]
 
 
 def test_heatmap_points_matches_schema():
@@ -35,13 +38,19 @@ def test_heatmap_points_matches_schema():
     assert payload["meta"]["crime_type"] == "all"
 
 
-def test_heatmap_type_slices_match_schema():
+def test_each_published_slice_matches_its_filename():
     validator = _validator("heatmap_points.schema.json")
-    for crime_type in ("furto", "roubo", "outros"):
-        path = ROOT / "shared" / "heatmaps" / f"heatmap_points__{crime_type}.json"
+    manifest = _load(ROOT / "shared" / "current_run.json")
+    for name in manifest["artifacts"]:
+        if not name.startswith("heatmaps/heatmap_points__"):
+            continue
+        path = ROOT / "shared" / name
+        crime_type, period = (path.stem.split("__")[1:] + ["all"])[:2]
         payload = _load(path)
         validator.validate(payload)
         assert payload["meta"]["crime_type"] == crime_type
+        assert payload["meta"]["period"] == period
+        assert payload["count"] == len(payload["points"]) > 0
 
 
 def test_behavior_model_matches_schema():

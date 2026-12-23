@@ -40,7 +40,9 @@ def _add_common(parser: argparse.ArgumentParser) -> None:
         default="kde",
         help="Modelo espacial. default=kde (MVP).",
     )
-    parser.add_argument("--bandwidth", type=_parse_bandwidth, default=config.KDE_BANDWIDTH)
+    parser.add_argument(
+        "--bandwidth", type=_parse_bandwidth, help="Método Scott, Silverman ou fator."
+    )
     parser.add_argument("--bandwidth-m", type=float, default=None, help="Bandwidth KDE em metros.")
     parser.add_argument("--grid-size", type=int, default=config.KDE_GRID_SIZE)
     parser.add_argument("--sample-max", type=int, default=10_000)
@@ -74,6 +76,8 @@ def _preprocess(args: argparse.Namespace, profile: dict, summary_path: Path) -> 
         drop_reasons=df.attrs.get("drop_reasons"),
         source=df.attrs.get("source"),
     )
+    df.attrs["source_sha256"] = profile["sha256"]
+    df.attrs["pipeline_version"] = config.PIPELINE_VERSION
     parquet = exporter.write_processed_parquet(df)
     summary = cleaner.summarize(df)
     exporter.write_summary(summary, summary_path)
@@ -111,9 +115,13 @@ def _load_clean() -> pd.DataFrame:
 def _build_model(args: argparse.Namespace):
     kwargs = {}
     if args.model == "kde":
+        method = args.bandwidth
+        bandwidth_m = args.bandwidth_m
+        if method is None and bandwidth_m is None:
+            bandwidth_m = config.KDE_DEPLOY_BANDWIDTH_M
         kwargs = {
-            "bandwidth": args.bandwidth,
-            "bandwidth_m": args.bandwidth_m,
+            "bandwidth": method if method is not None else config.KDE_BANDWIDTH,
+            "bandwidth_m": bandwidth_m,
             "sample_max": args.sample_max,
             "grid_size": args.grid_size,
         }
@@ -164,7 +172,7 @@ def heatmap_cmd(args: argparse.Namespace) -> int:
         per_type=not getattr(args, "no_per_type", False),
         per_period=not getattr(args, "no_per_period", False),
         min_density=getattr(args, "min_density", config.KDE_MIN_DENSITY),
-        sample_max=args.sample_max,
+        sample_max=args.point_max,
         write_grid=not getattr(args, "no_grid", False),
         write_crimes=not getattr(args, "no_crimes", False),
         output_dir=config.PROCESSED_DIR / "heatmaps",
@@ -206,9 +214,10 @@ def _update_locked(args: argparse.Namespace, started: float) -> int:
         "per_period": not args.no_per_period,
         "min_density": args.min_density,
         "sample_max": args.sample_max,
+        "point_max": args.point_max,
     }
-    if not 0 <= args.min_density <= 1 or args.sample_max < 1:
-        raise ValueError("min_density deve estar em [0, 1] e sample_max deve ser positivo.")
+    if not 0 <= args.min_density <= 1 or min(args.sample_max, args.point_max) < 1:
+        raise ValueError("min_density deve estar em [0, 1] e os limites devem ser positivos.")
     fp = publish.fingerprint(profile["sha256"], args.model, params)
     if not args.force and publish.current_fingerprint() == fp:
         log_event("update.skip", fingerprint=fp, reason="current_inventory_matches")
@@ -240,7 +249,7 @@ def _update_locked(args: argparse.Namespace, started: float) -> int:
                 per_type=params["per_type"],
                 per_period=params["per_period"],
                 min_density=args.min_density,
-                sample_max=args.sample_max,
+                sample_max=args.point_max,
                 output_dir=output / "heatmaps",
             )
 
@@ -307,6 +316,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_heat.add_argument("--no-grid", action="store_true")
     p_heat.add_argument("--no-crimes", action="store_true")
     p_heat.add_argument("--min-density", type=float, default=config.KDE_MIN_DENSITY)
+    p_heat.add_argument("--point-max", type=int, default=config.HEATMAP_POINT_MAX)
 
     sub.add_parser("publish", help="Republica o último run nos paths estáveis.")
 
@@ -317,6 +327,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_up.add_argument("--no-per-type", action="store_true")
     p_up.add_argument("--no-per-period", action="store_true")
     p_up.add_argument("--min-density", type=float, default=config.KDE_MIN_DENSITY)
+    p_up.add_argument("--point-max", type=int, default=config.HEATMAP_POINT_MAX)
 
     return parser
 
@@ -367,7 +378,6 @@ def heatmap_entry() -> None:
 
 
 def supabase_entry() -> None:
-    import runpy
+    from saifen_pipeline.integrations.supabase import main as publish_snapshot
 
-    path = Path(__file__).resolve().parents[1] / "scripts" / "push_to_supabase.py"
-    runpy.run_path(str(path), run_name="__main__")
+    raise SystemExit(publish_snapshot())
