@@ -2,6 +2,8 @@ const Module = require("module");
 const path = require("path");
 
 const shims = {
+    "expo-secure-store": path.join(__dirname, "shims/expo-secure-store.cjs"),
+    "expo-sensors": path.join(__dirname, "shims/expo-sensors.cjs"),
     "react-native": path.join(__dirname, "shims/react-native.cjs"),
     "@react-native-async-storage/async-storage": path.join(__dirname, "shims/async-storage.cjs"),
     "expo-location": path.join(__dirname, "shims/expo-location.cjs"),

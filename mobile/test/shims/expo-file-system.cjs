@@ -2,6 +2,7 @@ const files = new Map();
 const directories = new Set();
 
 module.exports = {
+    cacheDirectory: "file:///tmp/saifen-cache/",
     documentDirectory: "file:///tmp/saifen-test/",
     EncodingType: { UTF8: "utf8" },
     getInfoAsync: async (path) => ({
