@@ -4,13 +4,13 @@
 > `shared/heatmaps/` e usa Supabase para registrar relatos internos
 > a partir do GPS do dispositivo.
 >
-> **Status:** Expo SDK 57 (managed). Typecheck passa. Pânico e alerta de
+> **Status:** Expo SDK 58 (managed). Pânico e alerta de
 > zona crítica já estão no app. Background location exige build EAS
 > (`eas.json` perfil `preview`) — no Expo Go o GPS fica só em foreground.
 
 ## Node
 
-SDK 57 exige **Node ≥ 22.13**. Há `.nvmrc` na raiz e em `mobile/` (`22`).
+Use **Node 22.13 ou superior da série 22**, como no CI. Há `.nvmrc` na raiz e em `mobile/`.
 
 ```bash
 nvm use        # ou: nvm use 22
@@ -20,23 +20,24 @@ node -v        # esperado: v22.13+ (ex.: v22.23.x)
 ## Setup
 
 ```bash
-cd mobile/
 nvm use 22
+npm ci                                 # na raiz, para o mapa React
+cd mobile/
 npm ci                                 # lockfile: package-lock.json
-npx expo install                       # garante versões SDK-compatíveis
+npx expo install --check               # verifica as versões sem alterar o lockfile
 ```
 
 ## Rodar em desenvolvimento (iPhone físico)
 
-O projeto é **Expo Go**. Não existe app nativo instalado no iPhone neste
-MVP. A URL `exp://…` **não é um site**: Safari / Chrome não abrem o SAIFEN.
+Use o **Expo Go** compatível com o SDK do projeto. A URL `exp://…` abre
+o app no Expo Go. Para o teste local, conecte o iPhone e o Mac ao mesmo Wi-Fi.
 
 ### 1. Mac
 
 ```bash
 cd mobile
 nvm use 22
-npx expo start
+npx expo start --go --lan
 ```
 
 O terminal mostra um QR code e uma URL no formato:
@@ -45,50 +46,116 @@ O terminal mostra um QR code e uma URL no formato:
 exp://192.168.x.x:8081
 ```
 
-iPhone e Mac precisam estar no **mesmo Wi-Fi**.
-
-Se a LAN falhar (mesmo Wi-Fi, mas o celular não alcança o Mac):
+Se a rede Wi-Fi bloquear a comunicação entre os aparelhos, use um túnel:
 
 ```bash
-npx expo start --tunnel
+npx expo start --go --tunnel
 ```
 
-### 2. iPhone — abrir no Expo Go (não no navegador)
+### 2. iPhone — abrir no Expo Go
 
-1. Instale **Expo Go** na App Store (SDK do app e do projeto precisam
-   bater; hoje: **SDK 57**).
-2. **Não cole** `exp://…` no Safari.
-3. Abra o projeto de um destes jeitos:
-   - **Câmera do iOS:** aponte para o QR do terminal → toque na
-     notificação / banner **Abrir no Expo Go**.
-   - **Dentro do Expo Go:** ícone de scan (QR) → aponte para o QR.
-   - **Expo Go → Enter URL manually:** cole `exp://192.168.x.x:8081`
-     (ainda no Expo Go, não no navegador).
+1. Instale o [Expo Go](https://apps.apple.com/br/app/expo-go/id982107779) e abra-o uma vez.
+2. Leia o QR do terminal com a Câmera do iOS e toque em **Abrir no Expo Go**.
+3. Permita o acesso à rede local quando o iOS solicitar.
 
-Se o iPhone disser *Project is incompatible with this version of Expo Go*,
-o SDK do projeto e o do Expo Go estão diferentes. Este repo está em SDK 57.
+Se aparecer *Project is incompatible with this version of Expo Go*, compare
+as versões na tela. Após atualizar o projeto, pare o servidor antigo e rode
+`npm ci` e `npx expo start --go --lan --clear` em `mobile/`. Toque em
+**Go home** no iPhone e leia o QR novamente. Se as versões continuarem
+diferentes, siga o [guia de atualização do SDK](https://docs.expo.dev/workflow/upgrading-expo-sdk-walkthrough/).
 
 ### 3. Fluxo no app (depois que abrir)
 
-O app abre na aba **MAPA**. A análise e a coleta IMU ficam em **SENSORES**.
+O app abre em **Mapa**. O acelerômetro e o giroscópio, quando disponível,
+começam a funcionar em primeiro plano. A leitura continua ao trocar de aba.
 
-| Aba / tela | Para quê |
-|------------|----------|
-| **MAPA** | Home: heatmap KDE, HUD de zona, botão **PÂNICO**. |
-| **SENSORES** | Hub da análise, coleta e diagnóstico IMU. |
-| **ANALISAR MOVIMENTO** | Compara 10 s de acelerômetro com a referência global. |
-| **TEST SENSORS** | Coleta explícita de uso habitual com exportação JSONL e manifesto. |
-| **DEBUG** | IMU ao vivo + replay sintético no modelo. |
+| Aba | O que fazer |
+|-----|-------------|
+| **Mapa** | Toque em **GPS** para centralizar sua posição sobre o KDE. Use a legenda, as seis camadas, os filtros, a consulta por toque e **PÂNICO**. |
+| **Pontos** | Consulte locais de exemplo e pontos locais. Use **Usar localização** para ordenar por distância. |
+| **Stats** | Confira a base SSP-SP, os filtros e o questionário opcional. |
+| **Sensores** | Acompanhe frequência, cobertura do giroscópio, movimento e calibração. Pause ou retome a análise e gerencie a memória local. |
 
-**TEST SENSORS**
+**Calibração automática**
+
+Use o aparelho normalmente. Cada situação, **Repouso** e **Em movimento**,
+precisa de 15 intervalos válidos e distintos de 2 s. Os 30 s de cada
+situação podem se acumular em várias sessões. O app começa a comparar
+cada situação assim que houver referência suficiente para ela. A análise
+é experimental e presume que o uso habitual seja seu. Uma mudança de
+movimento não identifica a pessoa que segura o aparelho.
+
+A cada segundo com sinal novo, o app examina até 4 s de dados contínuos.
+A comparação exige duas janelas válidas da mesma situação. As janelas
+sobrepostas ajudam na leitura ao vivo, mas cada intervalo conta uma só
+vez para a calibração. O app compara antes de atualizar a referência e
+descarta sinais sintéticos, intervalos inadequados e desvios já detectados.
+O gráfico mostra a variação da aceleração a cada 200 ms.
+
+O monitor mantém até 10 s e 1.000 amostras em memória. Pausa, bloqueio e
+saída do primeiro plano descartam o sinal bruto e os contadores da sessão.
+Lacunas acima de 100 ms e mudanças de relógio interrompem o segmento.
+A gravação opcional compartilha uma inscrição por sensor com o monitor.
+
+**Lembrar neste iPhone** guarda histogramas numéricos de movimento
+no SecureStore, com acesso restrito ao aparelho desbloqueado. A atualização
+ocorre a cada cinco intervalos aceitos e ao pausar ou sair do primeiro plano.
+O resumo não inclui eixos, GPS ou identificadores. Não há conta,
+upload do resumo ou treino no app. Se o armazenamento falhar, a tela avisa.
+Desligar a opção substitui o resumo salvo por um indicador de desativação
+e mantém a referência atual em memória até encerrar o processo.
+**Apagar referência** também limpa a memória e reinicia a calibração.
+Gravações experimentais manuais têm controles de exclusão próprios.
+
+### Movimento com outros apps abertos no iPhone
+
+Na versão própria do SAIFEN, abra **Sensores**, mantenha **Lembrar neste
+iPhone** ligado, ative **Aprender em segundo plano** e permita **Movimento
+e Preparo Físico** no iOS. A opção começa desligada em cada instalação sem
+preferência salva. No Expo Go, a análise funciona apenas em primeiro plano.
+Nenhuma gravação manual é necessária. O sensor mede o movimento físico do
+aparelho, inclusive no bolso e com a tela bloqueada. Ele não determina se
+você está tocando na tela ou qual app está aberto.
+
+- O [Core Motion](https://developer.apple.com/documentation/coremotion/cmsensorrecorder)
+  registra só o acelerômetro a 50 Hz em solicitações de até 12 h. O horário
+  mostrado é o fim solicitado. O iOS não fornece confirmação de cobertura
+  contínua. O SAIFEN pede renovação quando restam até 4 h e há oportunidade
+  de execução. Se o prazo vencer antes disso, pode haver uma lacuna.
+- O [agendador do Expo](https://docs.expo.dev/versions/v58.0.0/sdk/background-task/)
+  pede ao iOS oportunidades de processamento com intervalo mínimo de 60 min.
+  O sistema decide quando executar. O agendador deste SDK pode exigir rede.
+  Os cálculos são locais e funcionam também na retomada sem rede. Se o
+  cofre estiver bloqueado, a leitura fica para a próxima oportunidade.
+- O sistema pode levar [até três minutos para disponibilizar amostras](https://developer.apple.com/documentation/coremotion/cmsensorrecorder/accelerometerdata%28from%3Ato%3A%29).
+  Na retomada, o app processa a parte disponível e volta a conferir a cada
+  minuto enquanto estiver aberto. Só os limites dos trechos atrasados ficam
+  na RAM. Encerrar o processo antes de recuperá-los pode perder esses trechos.
+  A análise histórica não dispara alertas instantâneos.
+- O [módulo Swift](modules/saifen-motion/ios/MotionWindows.swift) processa
+  blocos de até 15 min fora da interface. Cada janela contínua de 100
+  amostras produz cinco medidas de aceleração. A calibração combina essas
+  medidas com o padrão local, sem inventar valores de giroscópio.
+  O SecureStore guarda com o resumo apenas dois indicadores adicionais,
+  o limite já processado e o prazo da solicitação. Não há lista de sessões,
+  cópia de amostras, exportação automática ou envio para um servidor.
+- Pausar a análise, desligar a memória, apagar a referência ou desativar
+  a opção impede o uso de novos dados e as renovações. Para retomar a
+  coleta em segundo plano, ative a opção novamente. Uma solicitação já
+  feita ao iOS pode continuar até vencer. A Apple mantém as amostras no
+  sistema por até três dias. Apagar a referência não apaga esse buffer.
+
+**GRAVAR E EXPORTAR**
+
+- **SALVAR ÚLTIMOS 10 S** copia a janela recente do monitor ao vivo assim
+  que houver sinal contínuo suficiente. A gravação usa o rótulo
+  `normal_presumed`. Para exportar, use os dois botões da coleta salva.
 
 - **COLETAR USO HABITUAL** grava sensores reais por 10 s (~50 Hz) com o
   rótulo `normal_presumed`.
 - **SIMULAR 10s** — IMU sintético, sem mexer o aparelho.
-- Sucesso típico: `saved ~500 samples @ ~50 Hz` e um path
-  `…/Documents/…/behavior/<participante>/<session>.jsonl`.
 - **MAIS ANTIGA / MAIS RECENTE** percorrem as gravações experimentais do aparelho.
-- **EXPORT JSONL / EXPORT META** abrem o compartilhamento do sistema.
+- **EXPORTAR JSONL / EXPORTAR METADADOS** abrem o compartilhamento do sistema.
   Exporte o par da mesma sessão para o [treino pela CLI](../pipeline/behavior/README.md).
 - **EXCLUIR COLETA** remove o sinal e o manifesto após confirmação.
   Ao abrir o histórico, o app limpa novas sessões vencidas e arquivos
@@ -107,17 +174,12 @@ A grade de análise é de 50 Hz. O iOS solicita amostras em intervalos de
 e inclui `HIGH_SAMPLING_RATE_SENSORS` na build própria. Confira a
 cadência efetiva no aparelho pelo manifesto de qualidade.
 
-**ANALISAR MOVIMENTO**
+**ANALISAR 10 SEGUNDOS**
 
-Abra **SENSORES → ANALISAR MOVIMENTO → CONTINUAR → START 10s**. No simulador,
-use **SIMULAR 10s**. O resultado apresenta movimento esperado, movimento
-atípico ou sinal insuficiente, com a referência mais próxima quando há
-janelas válidas. A análise roda offline com a captura em memória. O app
-registra no console o resultado, a duração, a versão e a origem do modelo,
-a qualidade agregada e, quando disponíveis, o contexto, a pontuação e o
-motivo de descarte. A telemetria omite identificadores, coordenadas e amostras.
-A referência sintética 2.0 usa aceleração vetorial, variação de aceleração,
-periodicidade e giroscópio opcional. Ela não identifica uma pessoa.
+Em **Sensores → Analisar 10 segundos**, toque em **Continuar** e em
+**Iniciar 10 s**. A captura fica na memória e usa a referência pessoal.
+**Simular com dados de exemplo** e o teste sintético em **Diagnóstico**
+usam o modelo global do bundle. Os exemplos não entram na calibração.
 
 **Mapa — pânico e zona crítica**
 
@@ -136,8 +198,9 @@ periodicidade e giroscópio opcional. Ela não identifica uma pessoa.
   posição nova. Na entrada em zona crítica, o app agenda
   uma notificação local. Dentro da mesma zona crítica, outro alerta exige
   15 minutos e mais de 400 m desde o último alerta agendado.
-- No **Expo Go** o GPS é só em foreground (`alertas foreground` no HUD).
-  Background location precisa do build EAS (`alertas background`).
+- No **Expo Go**, a localização funciona em primeiro plano. Para GPS em
+  segundo plano é necessário um build EAS com a permissão correspondente.
+  O monitor de zona é independente da coleta opcional do acelerômetro.
 
 ## Onde os dados ficam
 
@@ -147,7 +210,8 @@ periodicidade e giroscópio opcional. Ela não identifica uma pessoa.
 | Captura para análise | Memória durante a avaliação. A tela recebe apenas o resultado. |
 | Heatmap KDE | `shared/heatmaps/` no repo; opcionalmente RPC Supabase |
 | Relato de pânico | Fila local até a confirmação da RPC `report_crime` na tabela `crimes` (`source_file = mobile-panic`) |
-| Referência de movimento | `mobile/assets/behavior/motion_model.json`, treinada no CLI |
+| Calibração automática | Contagens locais no SecureStore ou somente em memória, conforme a preferência |
+| Modelo de simulação | `mobile/assets/behavior/motion_model.json`, treinado na CLI |
 
 Aplique as [migrations do Supabase](../supabase/migrations/) em ordem.
 A partir de `20261222000001_private_reports.sql`, a RPC aceita a hora
@@ -163,14 +227,10 @@ npm test                 # heatmap, telemetria, análise IMU, zona e fila de pâ
 npm run test:parity      # features/score vs fixture Python
 npm run lint
 npx expo export --platform ios --platform android --output-dir /tmp/saifen-expo-export
+npx --yes expo-doctor@1.21.9
 ```
 
 `npm run test:zone` roda só `zone.test.ts`. Playbook: [docs/agents/quality.md](../docs/agents/quality.md).
-
-## Expo doctor
-
-`npx expo-doctor` deve passar no SDK 57. `npm run test:parity` compara
-features/score com o fixture Python.
 
 ## Estrutura
 
@@ -185,7 +245,7 @@ mobile/
 ├── assets/                    # ícones, splash, behavior/motion_model.json
 └── src/
     ├── theme/colors.ts
-    ├── navigation/            # tabs: Mapa (home) + Sensores (stack IMU)
+    ├── navigation/            # Mapa, Pontos, Stats e Sensores (stack IMU)
     ├── services/              # location, heatmap, crimes, zone, supabase, sensors
     ├── tasks/locationTask.ts  # background GPS (EAS)
     ├── hooks/useSensorStream.ts
@@ -195,18 +255,47 @@ mobile/
 
 ## Fontes do mapa e de zona
 
-O mapa tenta `get_heatmap_grid` no Supabase, o JSON em
-`EXPO_PUBLIC_SHARED_BASE`, o cache da fatia com origem validada e a
-demonstração local. A tela informa a fonte usada. Quando a RPC
-`zone_risk` está indisponível, os alertas usam o cache completo da fatia
-geral validada. A ausência de amostras em até 250 m deixa a zona
-indisponível. O cache v3 substitui o recorte parcial das versões antigas.
-O Google Maps no Android exibe a camada nativa de calor. No iOS, o Apple
-Maps exibe o mapa-base e o HUD de zona.
+**Mapa** usa o mesmo React do navegador em uma WebView local. Ao iniciar
+ou exportar, o Metro executa [o empacotador do mapa](../tools/build-mobile-map.mjs).
+Ele inclui as fatias do KDE, o resumo, a identificação da publicação e os
+[cadastros e dados de circulação](../shared/mobility/README.md).
+Reinicie o Metro após atualizar a web ou os dados. As imagens das ruas,
+as fontes externas e o cálculo das rotas requerem internet.
 
-A referência IMU distribuída inicialmente é demonstrativa. O CI compara
-o resultado stateless do app e o do Python e confere o modelo em `shared/`
-com a cópia do bundle. [Treino e exportação](../pipeline/behavior/README.md)
+Escolha um distrito no cabeçalho ou toque em **SP** para ver o município.
+Alterne entre **HEAT** (BOs em âmbar e vermelho), **LUZ** (postes cadastrados
+em violeta) e **FLUXO** (movimentação em verde). O toque em uma área abre
+a leitura da camada ativa. **Zonas** mostra estimativas de partidas e
+chegadas a pé da OD 2023/24 por km² em dia útil. O menu de período filtra
+por faixas de seis horas. **Pontes** e **Estações** mostram contagens
+de 2026. Use a lista para ir direto ao lugar pesquisado. Em **BUS**, aproxime
+o mapa para consultar as paradas em áreas densas.
+**GPS** centraliza a posição e mostra a precisão disponível. A posição expira
+em até um minuto sem atualização. Em **Pontos**, a localização depende de um
+toque separado. O compartilhamento de respostas do questionário só ocorre ao
+pedir a exportação.
+
+Em **ROTAS**, marque a saída e o destino. Uma posição recente habilita
+**Usar GPS como saída**. Confira ou ajuste a hora de saída em São Paulo.
+**Calcular a pé** envia os dois pontos ao [servidor público da FOSSGIS](https://routing.openstreetmap.de/about.html),
+que registra a consulta. Se faltar alternativa, pode haver uma segunda
+consulta com um ponto público de desvio. Em seguida o app compara no aparelho
+a distância, a incidência geral de BOs, a luz cadastrada e as contagens da
+Ciclocidade em 14 travessias com eixo confirmado nos turnos medidos. Dados
+por zona e entradas nas estações não influenciam o custo da rota. Toque em uma opção para ver o trajeto em
+ciano. A linha tracejada representa a alternativa. **Trajeto e critérios**
+abre as vias percorridas e as limitações. Não há histórico de rotas no SAIFEN.
+Leia os [critérios e limites da estimativa](../shared/mobility/README.md#como-são-comparados-os-percursos-a-pé).
+
+O monitor de zona consulta a RPC `zone_risk` quando há Supabase configurado.
+Se ela falhar, o monitor prefere o KDE municipal incluído no aplicativo
+ao cache de publicações antigas. Usa o maior peso em 250 m e os mesmos quantis
+da camada geral, independentemente dos filtros visuais. A RPC mantém os
+critérios SQL próprios. Sem amostras suficientes, a zona fica indisponível.
+Se a WebView falhar, o mapa nativo oferece **Reabrir mapa de risco**.
+
+O CI compara o modelo de simulação com a cópia em `shared/` e testa a
+calibração separadamente. [Treino e exportação](../pipeline/behavior/README.md)
 
 ## Configuração (.env)
 
@@ -221,6 +310,22 @@ EXPO_PUBLIC_SHARED_BASE=http://192.168.1.42:8000/shared
 ```
 
 > Prefixe com `EXPO_PUBLIC_` para que sejam expostas ao bundle.
+
+## Instalação local no iPhone
+
+Com Xcode completo, uma equipe de assinatura configurada e o iPhone
+conectado ao Mac, use o comando abaixo depois do setup. Selecione o
+dispositivo físico. A versão Release inclui o JS e dispensa o Metro.
+
+```bash
+cd mobile
+npm run ios:device
+```
+
+O [fluxo de desenvolvimento do Expo](https://docs.expo.dev/develop/development-builds/introduction/)
+permite assinatura local com uma equipe pessoal. Para instalar por distribuição
+interna do EAS, configure a equipe Apple Developer e registre o iPhone antes
+de criar o build de prévia.
 
 ## Build EAS (preview)
 
@@ -245,12 +350,12 @@ Apple Developer / Google Play credentials entram no fluxo do EAS na
 primeira vez. Builds internos (`distribution: internal`) não vão para as
 lojas.
 
-No dispositivo, instale o artefato (TestFlight interno / link Expo) e
-conceda **Localização sempre** + notificações.
+Instale o artefato pelo link da distribuição interna. Movimento e localização
+têm permissões independentes. A análise do acelerômetro dispensa GPS.
 
 ## Próximos passos
 
 - [x] Enviar relato interno via `POST /rest/v1/rpc/report_crime` no botão de pânico.
 - [x] Background location + notificação local ao entrar em zona crítica (EAS).
 - [x] Perfil EAS preview (`eas.json`). Rodar `eas init` + `eas build --profile preview`.
-- [x] Coleta IMU em JSONL e análise de movimento stateless no aparelho.
+- [x] Análise de movimento sem cadastro, calibração local e coleta IMU opcional em JSONL.

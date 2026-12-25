@@ -40,10 +40,11 @@ export PYTHONPATH="$PWD/pipeline"
 npm run train               # ou ./tools/run-pipeline.sh
 ```
 
-**Mobile** (Node ≥ 22.13, Expo Go no MVP):
+**Mobile** (Node 22 a partir de 22.13, Expo Go):
 
 ```bash
-cd mobile && nvm use 22 && npm ci && npx expo start
+nvm use 22 && npm ci
+cd mobile && npm ci && npx expo start --go --lan
 ```
 
 Detalhes: [`mobile/README.md`](mobile/README.md). Background GPS precisa de build EAS.
@@ -52,20 +53,31 @@ Detalhes: [`mobile/README.md`](mobile/README.md). Background GPS precisa de buil
 
 O pipeline Python publica o heatmap e o resumo depois de validar os
 artefatos. Os clientes web compartilham o loader em `shared/web/` e exibem
-a fatia carregada. No mobile, o mapa usa Supabase, JSON estático ou cache
-verificado antes da demonstração. A avaliação GPS usa fontes reais, e a
-análise IMU executa em memória a referência de movimento empacotada no Expo.
+a fatia carregada. No Expo, **Mapa** reúne o KDE, o GPS e a zona de risco.
+O Metro inclui os dados publicados ao iniciar. A mesma barra dá acesso a
+**Pontos**, **Stats** e **Sensores**. A análise de movimento começa ao abrir
+o app e continua entre abas. Na versão própria para iPhone, **Aprender em
+segundo plano** permite incorporar intervalos de acelerômetro coletados
+pelo iOS enquanto outros apps estão abertos. O sistema controla os prazos
+de processamento. No Expo Go, mantenha o SAIFEN em primeiro plano.
 
-O app funciona sem cadastro. O uso habitual é a referência presumida e
-o modelo distribuído usa dados sintéticos. O treino continua na CLI.
-Somente a coleta experimental explícita grava o sinal no aparelho.
+O app presume que o uso habitual seja do dono do aparelho. Sem cadastro
+ou perfil no servidor, calibra uma referência estatística em dois contextos,
+repouso e movimento. A referência contém histogramas e, se a coleta em segundo
+plano estiver ativa, um marcador de processamento e o prazo da solicitação. Em **Sensores**, é possível desligar a memória e apagar o resumo.
+O SAIFEN salva sinal bruto apenas na gravação manual. Em segundo plano,
+o próprio iOS pode manter as amostras temporárias por até três dias. O modelo sintético atende à
+simulação explícita. O treino de ML continua na CLI.
+
 O envio de relatos internos usa uma fila local e identificadores de
 deduplicação, sem sessão de autenticação. Para habilitá-lo, aplique
 as [migrations](supabase/README.md) antes de atualizar o cliente.
 
-A base local de 2026 abrange janeiro a abril e inclui 48.342 BOs no
-recorte geográfico de São Paulo e arredores. O heatmap histórico mostra
-incidência relativa. Consulte a [avaliação temporal](pipeline/README.md)
+A base municipal inclui 41.731 boletins de celulares subtraídos de janeiro a
+abril de 2026. O heatmap mostra incidência relativa no município de São Paulo.
+O [guia das camadas urbanas](shared/mobility/README.md) descreve o recorte,
+os 96 distritos, a iluminação, as paradas, os pontos de apoio, as viagens
+a pé da Pesquisa OD, as contagens de 2026 em pontes e estações e as rotas a pé. Consulte a [avaliação temporal](pipeline/README.md)
 e a [referência visual CRT](DESIGN.md).
 
 ## Qualidade
