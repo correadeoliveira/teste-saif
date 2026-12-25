@@ -34,6 +34,12 @@ export function smooth(t) {
     return t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 }
 
+// Keep the continuous KDE through district zoom. Reveal the individual
+// footprints gradually around the GPS zoom, reaching full detail at 16.
+export function crimeZoneMix(zoom) {
+    return smooth((zoom - 14) / (16 - 14));
+}
+
 export function shade(pixels, i, colors, tone, opacity) {
     const j = 3 * Math.round(255 * Math.min(1, Math.max(0, tone)));
     pixels[i] = colors[j];

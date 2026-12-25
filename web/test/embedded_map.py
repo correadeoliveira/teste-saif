@@ -8,6 +8,40 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def exercise_heat_zoom(page):
+    # A tela de 390 pt abre no zoom 11. Mantenha a câmera na mesma região
+    # central e confira os pixels do mapa embarcado a cada aproximação.
+    area = page.locator("#map")
+    canvas = area.locator('canvas[data-heat="heat"]')
+    coverage = {}
+    opacity = {}
+    for zoom in range(12, 17):
+        page.evaluate("""() => {
+            window.zoomFinished = new Promise(resolve => {
+                const timer = setTimeout(() => resolve(false), 5000);
+                document.addEventListener("map:moved", () => {
+                    clearTimeout(timer);
+                    resolve(true);
+                }, {once: true});
+            });
+        }""")
+        area.press("NumpadAdd")
+        assert page.evaluate("window.zoomFinished"), zoom
+        coverage[zoom], opacity[zoom] = canvas.evaluate("""canvas => {
+            const {width, height} = canvas;
+            const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+            let covered = 0, alpha = 0;
+            for (let i = 3; i < pixels.length; i += 4) {
+                if (pixels[i] > 50) covered++;
+                alpha += pixels[i];
+            }
+            return [covered / (width * height), alpha / (width * height)];
+        }""")
+    assert min(coverage[z] for z in (12, 13, 14, 15)) > 0.75, coverage
+    assert 0 < coverage[16] < 0.75, coverage
+    assert opacity[16] < opacity[15] < opacity[14], opacity
+
+
 def exercise(browser):
     page = browser.new_page(viewport={"width": 390, "height": 650}, has_touch=True, is_mobile=True)
     errors = []
@@ -65,6 +99,7 @@ def exercise(browser):
     assert (box["x"], box["y"], box["width"]) == (0, 0, 390)
     assert 390 < sheet["y"] < box["height"] <= 650
     assert sheet["y"] + sheet["height"] == 650
+    exercise_heat_zoom(page)
     district = page.get_by_label("Ir para distrito", exact=True)
     expect(district.locator("option")).to_have_count(98)
     for name in ("PIRITUBA", "ITAQUERA", "PARELHEIROS"):

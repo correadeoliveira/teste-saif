@@ -1,5 +1,5 @@
 import L from './leafletSetup.js';
-import { paintZones, shade, smooth, texture, zoneTone, ZONE_RADIUS_M } from './heatZones.js';
+import { crimeZoneMix, paintZones, shade, smooth, texture, zoneTone, ZONE_RADIUS_M } from './heatZones.js';
 
 // One transparent surface below markers and walking routes. On pan Leaflet
 // moves the existing bitmap. Only repaint when the gesture has finished.
@@ -70,16 +70,15 @@ export const HeatLayer = HeatCanvas.extend({
         this.samples = scale ? points.map(([lat, lng, w]) => [lat, lng, zoneTone(w, scale.cuts)]) : [];
         this.draw();
     },
-    paintCrime({ zoom, ctx, size, spots, map }) {
+    paintCrime({ zoom, ctx, size, width, height, spots, map }) {
         if (!this.samples?.length) return;
-        if (!this.field || zoom >= 13) {
-            spots(this.samples, ZONE_RADIUS_M);
-            return;
-        }
-        // At city scale the individual footprints are subpixel. Use the
-        // release-matched KDE surface instead of sprinkling dots over it.
+        // Filtered slices have no matching grid. Never mix in the general KDE.
+        const detail = this.field ? crimeZoneMix(zoom) : 1;
+        if (detail > 0) spots(this.samples, ZONE_RADIUS_M);
+        if (detail === 1) return;
+
         const backing = document.createElement('canvas');
-        const step = Math.max(1, 2 ** (zoom - 11));
+        const step = Math.min(4, Math.max(1, 2 ** (zoom - 11)));
         const w = backing.width = Math.ceil(size.x / step);
         const h = backing.height = Math.ceil(size.y / step);
         const buffer = backing.getContext('2d');
@@ -97,6 +96,17 @@ export const HeatLayer = HeatCanvas.extend({
             }
         }
         buffer.putImageData(pixels, 0, 0);
-        ctx.drawImage(backing, 0, 0, this.canvas.width, this.canvas.height);
+        // Crossfade premultiplied pixels on the same canvas so overlapping
+        // samples and grid cells never double the opacity of the heatmap.
+        ctx.save();
+        if (detail > 0) {
+            ctx.globalCompositeOperation = 'destination-in';
+            ctx.globalAlpha = detail;
+            ctx.fillRect(0, 0, width, height);
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = 1 - detail;
+        }
+        ctx.drawImage(backing, 0, 0, width, height);
+        ctx.restore();
     },
 });

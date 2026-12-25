@@ -2,12 +2,21 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { lightingOverview } from '../../shared/web/lighting.js';
-import { paintZones, RAMPS } from '../../src/map/heatZones.js';
+import { crimeZoneMix, paintZones, RAMPS } from '../../src/map/heatZones.js';
 import { activityTone, indexZones, observation, zoneAt } from '../../src/map/walkingZones.js';
 
 const load = name => JSON.parse(readFileSync(new URL('../../shared/mobility/' + name + '.json', import.meta.url)));
 const walking = load('walk_od');
 const { zones } = walking;
+
+test('a mancha de risco permanece contínua até o distrito e só dá lugar às zonas no detalhe', () => {
+    for (const zoom of [9, 11, 12, 13, 14]) assert.equal(crimeZoneMix(zoom), 0);
+    assert.equal(crimeZoneMix(15), 0.5);
+    for (const zoom of [16, 17, 18]) assert.equal(crimeZoneMix(zoom), 1);
+    for (let zoom = 14; zoom < 16; zoom += 0.125) {
+        assert.ok(crimeZoneMix(zoom) < crimeZoneMix(zoom + 0.125));
+    }
+});
 
 test('a grade visível contém todas as posições ILUME sem o corte dos antigos marcadores', () => {
     const inventory = load('lighting');
