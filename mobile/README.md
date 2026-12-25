@@ -275,6 +275,14 @@ em até um minuto sem atualização. Em **Apoio**, a localização depende de um
 toque separado. O compartilhamento de respostas do questionário só ocorre ao
 pedir a exportação.
 
+No **Mapa**, toque no escudo com uma cruz para ativar **Pontos de apoio**.
+Use os filtros de delegacias (escudo âmbar), urgências (cruz verde) e, quando
+houver pontos adicionados na sessão, **Meus** (pino lilás). Um número indica
+um grupo de locais. Toque nele para escolher um da lista ou toque em um ícone
+individual para ver o nome, o endereço disponível e a origem. Com a posição
+ativa, a ficha também mostra a distância em linha reta. O **X** volta à região
+que você estava vendo. **Traçar rota até aqui** preenche o destino B.
+
 Em **Traçar rota**, marque a saída e o destino. É possível consultar **Apoio**
 ou **Dados** e voltar ao mapa com os pontos ainda selecionados. Uma posição recente habilita
 **Usar GPS como saída**. Confira ou ajuste a hora de saída em São Paulo.
