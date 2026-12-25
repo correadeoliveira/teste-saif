@@ -1,12 +1,19 @@
 import { Platform } from "react-native";
-import * as Notifications from "expo-notifications";
+import {
+    AndroidImportance,
+    getPermissionsAsync,
+    requestPermissionsAsync,
+    scheduleNotificationAsync,
+    setNotificationChannelAsync,
+    setNotificationHandler,
+} from "expo-notifications";
 
 const CHANNEL = "zone-critical";
 let handlerReady = false;
 
 function ensureHandler(): void {
     if (handlerReady || Platform.OS === "web") return;
-    Notifications.setNotificationHandler({
+    setNotificationHandler({
         handleNotification: async () => ({
             shouldShowBanner: true,
             shouldShowList: true,
@@ -22,14 +29,14 @@ export async function configureNotifications(): Promise<boolean> {
     try {
         ensureHandler();
         if (Platform.OS === "android") {
-            await Notifications.setNotificationChannelAsync(CHANNEL, {
+            await setNotificationChannelAsync(CHANNEL, {
                 name: "Zonas críticas",
-                importance: Notifications.AndroidImportance.HIGH,
+                importance: AndroidImportance.HIGH,
                 vibrationPattern: [0, 250, 250, 250],
                 lightColor: "#FF5454",
             });
         }
-        const { status } = await Notifications.requestPermissionsAsync();
+        const { status } = await requestPermissionsAsync();
         return status === "granted";
     } catch {
         return false;
@@ -39,7 +46,7 @@ export async function configureNotifications(): Promise<boolean> {
 export async function notificationsAllowed(): Promise<boolean> {
     if (Platform.OS === "web") return false;
     try {
-        return (await Notifications.getPermissionsAsync()).status === "granted";
+        return (await getPermissionsAsync()).status === "granted";
     } catch {
         return false;
     }
@@ -49,7 +56,7 @@ export async function notifyCriticalZone(body: string): Promise<boolean> {
     if (!(await notificationsAllowed())) return false;
     try {
         ensureHandler();
-        await Notifications.scheduleNotificationAsync({
+        await scheduleNotificationAsync({
             content: {
                 title: "SAIFEN · ZONA CRÍTICA",
                 body,
