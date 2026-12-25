@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { questionnaireExport } from "../questionnaire.js";
+import { embedded, sendToApp } from "../nativeMap";
 import { motion, AnimatePresence } from "motion/react";
 import { Shield, AlertTriangle, Check, X, ChevronDown } from "lucide-react";
 
 const G = {
   bright:  "#ffcb00",
   mid:     "#d9a600",
-  dim:     "#8a6d00",
+  dim:     embedded ? "#c7a950" : "#8a6d00",
   faint:   "#3d3000",
   bg:      "#0a0800",
   panel:   "#0f0c00",
@@ -232,6 +233,10 @@ export default function Questionnaire({ onComplete }: { onComplete: () => void }
   const download = () => {
     const result = questionnaireExport(allQuestions, answers);
     if (!result) return;
+    if (embedded) {
+      sendToApp({ type: "share", result });
+      return;
+    }
     const url = URL.createObjectURL(new Blob([JSON.stringify(result)], { type: "application/json" }));
     const link = document.createElement("a");
     link.download = "saifen-respostas.json";
@@ -409,7 +414,7 @@ export default function Questionnaire({ onComplete }: { onComplete: () => void }
               <div className="flex items-center gap-2 min-w-0">
                 {complete && (
                   <button onClick={download} className="text-[10px] py-2" style={{ color: G.mid }}>
-                    BAIXAR JSON
+                    {embedded ? "EXPORTAR JSON" : "BAIXAR JSON"}
                   </button>
                 )}
                 <button

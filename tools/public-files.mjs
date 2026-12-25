@@ -2,7 +2,7 @@ import { createReadStream } from 'node:fs';
 import { realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 
-const artifact = /^shared\/(?:summary\.json|current_run\.json|heatmaps\/(?:heatmap_grid\.geojson|heatmap_points(?:__(?:furto|roubo|outros)(?:__(?:manha|tarde|noite|madrugada))?)?\.json))$/;
+const artifact = /^shared\/(?:summary\.json|current_run\.json|heatmaps\/(?:heatmap_grid\.(?:geo)?json|heatmap_points(?:__(?:furto|roubo|outros)(?:__(?:manha|tarde|noite|madrugada))?)?\.json))$/;
 const legacyAsset = /^(?:web\/(?:index\.html|style\.css|(?:src|assets)\/[\w./-]+)|shared\/web\/[\w-]+\.js)$/;
 
 export const isPublicArtifact = (file) => artifact.test(file);

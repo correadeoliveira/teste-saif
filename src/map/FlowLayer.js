@@ -1,70 +1,138 @@
-import { peopleFlow } from '../data/MockData.js';
-import { CanvasHeatLayer } from './leafletSetup.js';
+import L from './leafletSetup.js';
+import { HeatCanvas } from './HeatLayer.js';
+import { date, number, showReading, ViewportLayer } from './ViewportLayer.js';
+import { indexZones, observation, paintWalkingZones, WINDOWS, zoneAt } from './walkingZones.js';
 
-export class FlowLayer {
-    constructor(map) {
-        this.map = map;
-        this._heatLayer = null;
-        this._visible = false;
-        this._currentSlot = 'all';
+async function loadFlow() {
+    const [od, stations, counts] = await Promise.all([
+        import('../../shared/mobility/walk_od.json'),
+        import('../../shared/mobility/station_flow.json'),
+        import('../../shared/mobility/counts_sp.json'),
+    ]);
+    return {
+        zones: indexZones(od.default.zones),
+        stations: stations.default.stations,
+        bridges: counts.default.sites,
+    };
+}
+
+const shifts = ['07–10h', '17–20h'];
+const position = site => [site.lat, site.lng];
+const month = stamp => stamp.split('-').reverse().join('/');
+
+export class FlowLayer extends ViewportLayer {
+    constructor(map, notify) {
+        super(map, notify, 'flow', loadFlow);
+        this.surface = new HeatCanvas('flow', frame => this.paint(frame));
+        this.mode = 'zones';
+        this.period = 0;
     }
 
-    _buildData(timeSlot) {
-        const pts = timeSlot === 'all'
-            ? peopleFlow
-            : peopleFlow.filter(p => p.timeSlot === timeSlot);
-
-        // Agregar densidades por posição próxima
-        return pts.map(p => [p.lat, p.lng, p.density]);
+    value(site) {
+        if (this.mode === 'stations') return site.daily;
+        return this.period === 0 ? site.morning : site.evening;
     }
 
-    show(timeSlot) {
-        this._visible = true;
-        this._currentSlot = timeSlot || 'all';
-        const data = this._buildData(this._currentSlot);
-
-        if (this._heatLayer) {
-            this._heatLayer.addTo(this.map);
-            this._heatLayer.setLatLngs(data);
-        } else {
-            this._heatLayer = new CanvasHeatLayer(data, {
-                radius: 35,
-                blur: 30,
-                maxZoom: 17,
-                max: 1.0,
-                // Mais fluxo = verde mais claro/brilhante; menos fluxo = mais escuro
-                gradient: {
-                    0.0: 'rgba(0, 80, 40, 0.0)',
-                    0.2: 'rgba(0, 120, 60, 0.15)',
-                    0.4: 'rgba(0, 180, 90, 0.25)',
-                    0.6: 'rgba(0, 220, 120, 0.35)',
-                    0.8: 'rgba(0, 255, 159, 0.45)',
-                    1.0: 'rgba(57, 255, 20, 0.55)',
-                },
-            }).addTo(this.map);
+    paint(frame) {
+        if (this.mode === 'zones') {
+            paintWalkingZones(frame, this.data.zones, this.period);
+            return;
         }
+        const sites = this.data[this.mode];
+        const maximum = Math.max(...sites.map(site => this.value(site)));
+        frame.spots(sites.map(site => [...position(site), Math.sqrt(this.value(site) / maximum)]), 170, 7);
     }
 
-    hide() {
-        this._visible = false;
-        if (this._heatLayer) {
-            this.map.removeLayer(this._heatLayer);
+    change(mode, period = 0) {
+        this.layer.popup?.remove();
+        this.mode = mode;
+        this.period = period;
+        if (mode !== 'zones' && (this.map.getZoom() < 10 ||
+            !this.data[mode].some(p => this.map.getBounds().contains(position(p))))) {
+            this.showAll();
         }
+        this.surface.draw();
+        this.refresh();
     }
 
-    toggle(timeSlot) {
-        if (this._visible) {
-            this.hide();
-        } else {
-            this.show(timeSlot || this._currentSlot);
+    showAll() {
+        this.map.fitBounds(L.latLngBounds(this.data[this.mode].map(position)), {
+            paddingTopLeft: [26, 96], paddingBottomRight: [26, 226], animate: false,
+        });
+    }
+
+    render(bounds) {
+        this.surface.addTo(this.layer);
+        const common = {
+            mode: this.mode, period: this.period,
+            change: (mode, period) => this.change(mode, period),
+        };
+        if (this.mode === 'zones') {
+            const measured = this.data.zones.filter(item => observation(item.zone, this.period));
+            const covered = measured.length;
+            this.notify({ ...common, periods: WINDOWS,
+                text: 'A pé · OD 2023/24 · ' + covered + '/' + this.data.zones.length + ' zonas',
+                note: covered > 0 && covered < 10 ?
+                    'Contorno das zonas com amostra suficiente. Partidas e chegadas por km² em dia útil.' :
+                    'Partidas e chegadas por km² em dia útil. Sem cor onde a amostra é insuficiente.',
+                action: covered > 0 && covered < 10 ? 'Ver áreas' : null,
+                run: () => this.map.fitBounds(L.latLngBounds(measured.flatMap(({ zone }) => zone.rings.flat())),
+                    { paddingTopLeft: [18, 96], paddingBottomRight: [18, 222], animate: false }),
+            });
+            return;
         }
+        const stations = this.mode === 'stations';
+        const sites = this.data[this.mode];
+        const visible = sites.filter(p => bounds.contains(position(p))).length;
+        this.notify({
+            ...common, periods: stations ? null : shifts,
+            text: stations ? 'Metrô e CPTM · out–nov/2026' : 'Ciclocidade · abr–mai/2026',
+            note: stations ? 'Entradas por dia, incluindo transferências. Sem contagem de rua.' :
+                'Passagens de pedestres em três horas.',
+            sites: sites.map(p => p.name + ' · ' + (stations ? p.operator + ' · ' : '') + number(this.value(p))),
+            inspect: index => {
+                const site = sites[index];
+                if (!site) return;
+                this.map.setView(position(site), 16, { animate: false });
+                this.describe(site);
+            },
+            action: visible < sites.length ? 'Ver todos' : null,
+            run: () => this.showAll(),
+        });
     }
 
-    update(timeSlot) {
-        if (!this._visible || !this._heatLayer) return;
-        this._currentSlot = timeSlot;
-        this._heatLayer.setLatLngs(this._buildData(timeSlot));
+    describe(site) {
+        const details = this.mode === 'stations' ? [
+            site.operator + ' · ' + month(site.month) + ' · Linha ' + site.lines.join(' / '),
+            number(site.daily) + ' entradas/dia em média, incluindo transferências.',
+            'Demanda na estação. Sem medição das calçadas.',
+        ] : [
+            'Ciclocidade · ' + date(site.date),
+            '07–10h · ' + number(site.morning) + ' passagens',
+            '17–20h · ' + number(site.evening) + ' passagens',
+        ];
+        showReading(this.map, this.layer, position(site), site.name, details);
     }
 
-    isVisible() { return this._visible; }
+    inspect(at) {
+        if (!this.data) return;
+        if (this.mode === 'zones') {
+            const zone = zoneAt(this.data.zones, at.lat, at.lng);
+            const mark = observation(zone, this.period);
+            showReading(this.map, this.layer, at, zone ? zone.name + ' · zona ' + zone.id : 'Fora da pesquisa',
+                mark ? [
+                    'OD 2023/24 · ' + WINDOWS[this.period],
+                    number(mark.departures) + ' partidas · ' + number(mark.arrivals) + ' chegadas',
+                    number(Math.round(mark.density)) + ' por km² · ' + number(mark.samples) + ' viagens na amostra',
+                    'Estimativa por zona em dia útil. Sem contagem nesta rua.',
+                ] : [zone ? 'Amostra insuficiente para este período.' : 'Sem estimativa para este local.']);
+            return;
+        }
+        const point = this.map.latLngToContainerPoint(at);
+        const nearest = this.data[this.mode].map(site => ({ site,
+            px: point.distanceTo(this.map.latLngToContainerPoint(position(site))) }))
+            .sort((a, b) => a.px - b.px)[0];
+        if (nearest.px <= 22 || at.distanceTo(position(nearest.site)) <= 170) this.describe(nearest.site);
+        else showReading(this.map, this.layer, at, 'Sem medição próxima', ['Consulte os locais na lista de fluxo.']);
+    }
 }

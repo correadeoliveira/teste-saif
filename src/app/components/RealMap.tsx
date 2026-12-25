@@ -1,7 +1,11 @@
 import { useEffect, useRef } from "react";
+import { type MapFix } from "../nativeMap";
 import { CrimeMap } from "../../map/CrimeMap.js";
 
 interface RealMapProps {
+  position?: MapFix | null;
+  onReady: (map: CrimeMap) => void;
+  onNotice: (id: string, value: any) => void;
   activeTypes: Set<string>;
   activeLayers: Set<string>;
   activeTimes: Set<string>;
@@ -11,7 +15,7 @@ interface RealMapProps {
 }
 
 export function RealMap({ 
-  activeTypes, activeLayers, activeTimes,
+  activeTypes, activeLayers, activeTimes, position, onReady, onNotice,
   blockedSafePoints = new Set(), customSafePoints = [], customRiskAreas = []
 }: RealMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -20,8 +24,9 @@ export function RealMap({
 
   useEffect(() => {
     if (mapContainerRef.current && !crimeMapRef.current) {
-      crimeMapRef.current = new CrimeMap();
+      crimeMapRef.current = new CrimeMap(onNotice);
       crimeMapRef.current.init();
+      onReady(crimeMapRef.current);
     }
 
     return () => {
@@ -30,7 +35,9 @@ export function RealMap({
         crimeMapRef.current = null;
       }
     };
-  }, []);
+  }, [onReady, onNotice]);
+
+  useEffect(() => { crimeMapRef.current?.showPosition(position); }, [position]);
 
   useEffect(() => {
     crimeMapRef.current?.applyFilters({ types: Array.from(activeTypes), periods: Array.from(activeTimes), period });
@@ -39,16 +46,17 @@ export function RealMap({
   useEffect(() => {
     const map = crimeMapRef.current;
     if (!map) return;
+    map.map.getContainer().classList.toggle("has-map-details", ["safe", "bus", "routes"].some(id => activeLayers.has(id)));
     map.showHeatmap(activeLayers.has("heat"));
     map.markerManager.showSafePoints(activeLayers.has("safe"));
     map.markerManager.showTransport(activeLayers.has("bus"));
     if (activeLayers.has("luz")) map.lightingLayer.show();
     else map.lightingLayer.hide();
-    if (activeLayers.has("flow")) map.flowLayer.show(period);
+    if (activeLayers.has("flow")) map.flowLayer.show();
     else map.flowLayer.hide();
     if (activeLayers.has("routes")) map.routeManager.show();
     else map.routeManager.hide();
-  }, [activeLayers, period]);
+  }, [activeLayers]);
 
   useEffect(() => {
     crimeMapRef.current?.updateCustomPoints(blockedSafePoints, customSafePoints, customRiskAreas);

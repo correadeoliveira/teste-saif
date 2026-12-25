@@ -94,7 +94,7 @@ def smoke(browser, base):
         errors = []
         page.on("pageerror", lambda error: errors.append(error.stack or str(error)))
         page.goto(base)
-        expected_source = "real" if available else "mock"
+        expected_source = "real" if available else ("mock" if urlsplit(base).path == "/web/" else "unavailable")
         indicator = page.locator(f'[data-heatmap-source="{expected_source}"]')
         expect(indicator).to_be_visible(timeout=15_000)
         for route in pending_summaries:
@@ -183,7 +183,7 @@ def smoke_recovered_map_controls(browser, base):
     assert page.evaluate("localStorage.getItem('saifen.behavior_profile.v1')") is None
     assert not posts, posts
     expect(page.locator("header time")).to_be_visible()
-    expect(page.locator("header")).to_contain_text("Praça da Sé")
+    expect(page.locator(".district-picker .truncate")).to_have_text("São Paulo")
     layer_box = page.get_by_role("button", name="HEAT", exact=True).bounding_box()
     nav_box = page.locator("[data-bottom-nav]").bounding_box()
     assert layer_box["width"] >= 44 and layer_box["height"] >= 44
@@ -216,17 +216,22 @@ def smoke_recovered_map_controls(browser, base):
     expect(popup).to_contain_text("Peso relativo 0,8")
     page.locator(".leaflet-popup-close-button").tap()
 
-    flow = page.get_by_role("button", name="Fluxo simulado")
-    routes = page.get_by_role("button", name="Rotas simuladas")
+    flow = page.get_by_role("button", name="Fluxo de pedestres")
+    routes = page.get_by_role("button", name="Rotas a pé")
     flow.tap()
+    expect(page.locator('[data-info="flow"]')).to_contain_text("OD 2023/24")
+    expect(heat).to_have_attribute("aria-pressed", "false")
+    heat.tap()
+    expect(flow).to_have_attribute("aria-pressed", "false")
+    expect(page.locator('[data-info="flow"]')).to_have_count(0)
     routes.tap()
-    expect(page.get_by_text("Fluxo e rotas simulados")).to_be_visible()
-    expect(canvas).to_have_count(2)
-    expect(page.locator("path.saifen-demo-route")).to_have_count(3)
-    flow.tap()
+    expect(page.get_by_text("Toque no mapa para marcar", exact=False)).to_be_visible()
+    expect(page.locator(".walking-route")).to_have_count(0)
+    page.locator("#map").tap()
+    expect(page.locator(".walk-point")).to_have_count(1)
     routes.tap()
+    expect(page.locator(".walk-point")).to_have_count(0)
     expect(canvas).to_have_count(1)
-    expect(page.locator("path.saifen-demo-route")).to_have_count(0)
     filters.tap()
     dialog.get_by_role("button", name="furto", exact=True).tap()
     dialog.get_by_role("button", name="FECHAR").tap()
@@ -239,7 +244,7 @@ def smoke_recovered_map_controls(browser, base):
         ),
     )
     for tab in ("PONTOS", "STATS", "PONTOS"):
-        assert page.evaluate("contactCount()") == 3
+        assert page.evaluate("contactCount()") == 0
         page.get_by_role("button", name=tab, exact=True).tap()
         page.wait_for_function("() => contactCount() === 0")
         if tab == "STATS":
@@ -247,9 +252,7 @@ def smoke_recovered_map_controls(browser, base):
             expect(page.get_by_text("30/04/2026", exact=False)).to_be_visible()
         page.get_by_role("button", name="MAPA", exact=True).tap()
         expect(page.locator('[data-heatmap-source="real"]')).to_be_visible()
-    expect(page.locator("#saifen-ContactsLayer")).to_have_count(1)
-    expect(page.locator("#saifen-AlertLayer")).to_have_count(1)
-    expect(page.locator(".contact-label").first).to_contain_text("DEMO")
+    expect(page.locator(".contact-label")).to_have_count(0)
     page.set_viewport_size({"width": 320, "height": 568})
     page.get_by_role("button", name="PONTOS", exact=True).tap()
     expect(page.get_by_text("Distâncias do centro de SP")).to_be_visible()

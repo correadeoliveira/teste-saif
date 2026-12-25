@@ -7,6 +7,7 @@ on:
       - "web/**"
       - "tools/**"
       - "shared/web/**"
+      - "shared/mobility/**"
       - "shared/heatmaps/**"
       - "shared/current_run.json"
       - "shared/summary.json"
@@ -44,10 +45,17 @@ jobs:
           tidy -utf8 -errors -q --new-blocklevel-tags "header,aside,footer" web/index.html || status=$?
           test "$status" -lt 2
           node tools/check-web-imports.mjs
+      - name: Verify public mobility data
+        run: |
+          python -m pip install 'shapely>=2,<3'
+          python -m unittest tools.lighting_test tools.footfall.test_footfall \
+            tools.walk_od.test_walk_od tools.station_flow.test_station_flow tools.counts_sp.test_counts
       - run: npm test
       - run: npm run build
-      - name: Smoke test both web clients
+      - name: Smoke test browser clients and embedded Expo map
         run: |
           pip install playwright==1.60.0
-          python -m playwright install --with-deps chromium
+          python -m playwright install --with-deps chromium webkit
           python web/test/smoke.py
+          node tools/build-mobile-map.mjs
+          python web/test/embedded_map.py

@@ -1,73 +1,137 @@
-import { safeRoutes } from '../data/MockData.js';
+import L from './leafletSetup.js';
+import { departureMinute, planWalk } from './routePlanner.js';
+import { routeContext } from './routeExposure.js';
+import { heatmapLoader } from '../data/HeatmapLoader.js';
+import survey from '../../shared/mobility/counts_sp.json';
+
+async function loadContext() {
+    const [grid, general, lamps, bus, zones] = await Promise.all([
+        heatmapLoader.loadGrid(), heatmapLoader.loadPoints(),
+        import('../../shared/mobility/lighting.json'), import('../../shared/mobility/bus.json'),
+        import('../../shared/mobility/walk_od.json'),
+    ]);
+    return routeContext({ grid, general, lights: lamps.default, survey, stops: bus.default, zones: zones.default });
+}
 
 export class RouteManager {
-    constructor(map) {
+    constructor(map, notify) {
         this.map = map;
-        this._routeGroup = L.layerGroup();
-        this._visible = false;
+        this.notify = notify;
+        this.layer = L.layerGroup();
+        this.renderer = L.svg({ padding: 0.2 });
+        this.points = [];
+        this.onResize = () => this.fitVisibleRoute();
     }
 
-    prepareSafeRoutes() {
-        const renderer = L.svg();
-        safeRoutes.forEach(route => {
-            // Glow track (fundo)
-            const bgLine = L.polyline(route.coords, {
-                color: route.color,
-                weight: 10,
-                opacity: 0.08,
-                interactive: false,
-                lineCap: 'round',
-                lineJoin: 'round',
-                renderer,
+    show() {
+        if (this.visible) return;
+        this.visible = true;
+        this.map.closePopup();
+        this.layer.addTo(this.map);
+        this.map.on('resize', this.onResize);
+        this.render();
+    }
+
+    hide() {
+        if (!this.visible) return;
+        this.map.off('resize', this.onResize);
+        this.visible = false;
+        this.reset();
+        this.layer.remove();
+        this.renderer.remove();
+        this.notify('routes', null);
+    }
+
+    reset(keep = 0) {
+        cancelAnimationFrame(this.fitFrame);
+        this.controller?.abort();
+        this.controller = null;
+        this.result = null;
+        this.active = 0;
+        this.points = this.points.slice(0, keep);
+        this.render();
+    }
+
+    select({ lat, lng }) {
+        if (!this.visible || this.points.length === 2) return;
+        const point = L.latLng(lat, lng);
+        if (this.points.length && point.distanceTo(this.points[0]) < 15) {
+            this.render('Marque o destino a pelo menos 15 m da saída.');
+            return;
+        }
+        this.points.push(point);
+        this.render();
+    }
+
+    fitVisibleRoute() {
+        cancelAnimationFrame(this.fitFrame);
+        if (!this.visible || this.points.length !== 2) return;
+        // React has to lay out the panel before Leaflet can measure the
+        // portion of the viewport that remains visible between the controls.
+        this.fitFrame = requestAnimationFrame(() => {
+            const box = this.map.getContainer().getBoundingClientRect();
+            const panel = document.querySelector('.walk-info')?.getBoundingClientRect();
+            const bottom = panel ? box.bottom - panel.top + 24 : box.height * 0.46;
+            const bounds = L.latLngBounds(this.points);
+            for (const walk of this.result?.options ?? []) bounds.extend(L.latLngBounds(walk.path));
+            this.map.fitBounds(bounds, {
+                paddingTopLeft: [26, Math.min(116, box.height * 0.22)],
+                paddingBottomRight: [26, Math.min(bottom, box.height * 0.65)],
+                maxZoom: this.result ? 18 : this.map.getZoom(), animate: false,
             });
-
-            // Linha principal tracejada
-            const mainLine = L.polyline(route.coords, {
-                color: route.color,
-                weight: 2,
-                opacity: 0.85,
-                lineCap: 'round',
-                lineJoin: 'round',
-                dashArray: '8, 12',
-                renderer,
-                className: 'saifen-demo-route',
-                bubblingMouseEvents: false,
-            });
-
-            const popup = `<div class="popup-inner">
-                <div class="popup-type"><span class="dot safe"></span>ROTA SIMULADA</div>
-                <div class="popup-title">→ ${route.name}</div>
-                <div class="popup-desc">${route.desc}</div>
-            </div>`;
-
-            mainLine.bindPopup(popup, { maxWidth: 280 });
-
-            this._routeGroup.addLayer(bgLine);
-            this._routeGroup.addLayer(mainLine);
         });
     }
 
-    show(alertSystem) {
-        if (this._visible) return;
-        this._visible = true;
-        this._routeGroup.addTo(this.map);
-        if (alertSystem) alertSystem.showToast('Rotas simuladas ativadas', 'success');
+    render(error) {
+        this.layer.clearLayers();
+        this.map.getContainer().classList.toggle('picking-walk', this.visible && this.points.length < 2);
+        if (!this.visible) return;
+        this.points.forEach((point, i) => L.marker(point, {
+            interactive: false, zIndexOffset: 1200,
+            icon: L.divIcon({ className: 'walk-point', html: i ? 'B' : 'A', iconSize: [26, 26] }),
+        }).addTo(this.layer));
+        if (this.result) {
+            const { options } = this.result;
+            options.forEach((walk, i) => {
+                if (i === this.active) return;
+                L.polyline(walk.path, { color: '#ffce65', opacity: 0.88, weight: 4,
+                    dashArray: '7 7', interactive: false, className: 'walking-alternative',
+                    renderer: this.renderer }).addTo(this.layer);
+            });
+            L.polyline(options[this.active].path, { color: '#8eeaff', weight: 5, opacity: 1,
+                interactive: false, className: 'walking-route', renderer: this.renderer }).addTo(this.layer);
+        }
+        this.notify('routes', { selected: this.points.length, busy: !!this.controller,
+            result: this.result, active: this.active, error });
     }
 
-    hide(alertSystem) {
-        if (!this._visible) return;
-        this._visible = false;
-        this.map.removeLayer(this._routeGroup);
-        if (alertSystem) alertSystem.showToast('Rotas simuladas desativadas', 'info');
+    choose(index) {
+        if (!this.result?.options[index]) return;
+        this.active = index;
+        this.render();
     }
 
-    toggle(alertSystem) {
-        if (this._visible) {
-            this.hide(alertSystem);
-        } else {
-            this.show(alertSystem);
+    async calculate(time) {
+        if (!this.visible || this.points.length !== 2 || this.controller || this.result) return;
+        const controller = this.controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 26000);
+        this.render();
+        try {
+            const result = await planWalk({ start: this.points[0], end: this.points[1],
+                signal: controller.signal, departure: departureMinute(time), loadContext });
+            if (controller !== this.controller) return;
+            if (controller.signal.aborted) throw new Error('Tempo esgotado.');
+            this.result = result;
+            this.active = result.recommended;
+            this.controller = null;
+            this.render();
+        } catch (cause) {
+            if (controller !== this.controller) return;
+            this.controller = null;
+            this.render(controller.signal.aborted ? 'Tempo esgotado. Tente novamente.' :
+                cause instanceof TypeError || cause instanceof SyntaxError ? 'Falha na conexão com o serviço de rotas.' : cause.message);
+        } finally {
+            clearTimeout(timer);
         }
     }
-
-    isVisible() { return this._visible; }
 }

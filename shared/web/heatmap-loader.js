@@ -66,7 +66,9 @@ export class HeatmapLoader {
         heatmapBase = DEFAULT_HEATMAP_BASE,
         summaryPath = DEFAULT_SUMMARY_PATH,
         currentRunPath = DEFAULT_CURRENT_RUN,
+        fetcher = (url, options) => fetch(url, options),
     } = {}) {
+        this._fetch = fetcher;
         this._heatmapBase = heatmapBase.replace(/\/$/, '');
         this._summaryPath = summaryPath;
         this._currentRunPath = currentRunPath;
@@ -99,7 +101,7 @@ export class HeatmapLoader {
         const url = this.pathFor(type, period);
         if (!this._pointsCache.has(url)) {
             const promise = (async () => {
-                const res = await fetch(url, { cache: 'no-cache' });
+                const res = await this._fetch(url, { cache: 'no-cache' });
                 if (!res.ok) throw new Error('Heatmap HTTP error');
                 const { meta, count, points } = await res.json();
                 if (meta?.crime_type !== type || meta?.period !== period
@@ -135,9 +137,23 @@ export class HeatmapLoader {
         throw new Error('Heatmap unavailable');
     }
 
+    async loadGrid() {
+        if (!this._gridPromise) {
+            this._gridPromise = this._fetch(this._heatmapBase + '/heatmap_grid.json', { cache: 'no-cache' })
+                .then(res => {
+                    if (!res.ok) throw new Error('Grade de incidência indisponível.');
+                    return res.json();
+                }).catch(error => {
+                    this._gridPromise = null;
+                    throw error;
+                });
+        }
+        return this._gridPromise;
+    }
+
     async loadSummary() {
         if (!this._summaryPromise) {
-            this._summaryPromise = fetch(this._summaryPath, { cache: 'no-cache' })
+            this._summaryPromise = this._fetch(this._summaryPath, { cache: 'no-cache' })
                 .then((res) => {
                     if (!res.ok) {
                         throw new Error(`HeatmapLoader: HTTP ${res.status} em ${this._summaryPath}`);
@@ -154,7 +170,7 @@ export class HeatmapLoader {
 
     async loadCurrentRun() {
         if (!this._runPromise) {
-            this._runPromise = fetch(this._currentRunPath, { cache: 'no-cache' })
+            this._runPromise = this._fetch(this._currentRunPath, { cache: 'no-cache' })
                 .then((res) => (res.ok ? res.json() : null))
                 .catch(() => null);
         }
@@ -163,6 +179,7 @@ export class HeatmapLoader {
 
     invalidate() {
         this._pointsCache.clear();
+        this._gridPromise = null;
         this._summaryPromise = null;
         this._runPromise = null;
     }
