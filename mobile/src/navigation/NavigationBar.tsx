@@ -6,10 +6,10 @@ import { colors } from "../theme/colors";
 import type { RootTabParamList } from "./types";
 
 const items = [
-    { key: "mapa", label: "Mapa", icon: "map-outline" },
-    { key: "pontos", label: "Pontos", icon: "shield-checkmark-outline" },
-    { key: "stats", label: "Stats", icon: "stats-chart-outline" },
-    { key: "sensors", label: "Sensores", icon: "pulse-outline" },
+    { key: "mapa", label: "Mapa", icon: "map-outline", selectedIcon: "map" },
+    { key: "pontos", label: "Apoio", icon: "shield-checkmark-outline", selectedIcon: "shield-checkmark" },
+    { key: "stats", label: "Dados", icon: "stats-chart-outline", selectedIcon: "stats-chart" },
+    { key: "sensors", label: "Sensores", icon: "pulse-outline", selectedIcon: "pulse" },
 ] as const;
 
 // The first three destinations share a single WebView and its in-memory filters.
@@ -19,10 +19,9 @@ export function NavigationBar({ state, navigation, insets }: BottomTabBarProps) 
     return (
         <View style={[styles.bar, { paddingBottom: Math.max(6, insets.bottom),
             paddingLeft: insets.left, paddingRight: insets.right }]} accessibilityRole="tablist">
-            {items.map(({ key, label, icon }) => {
+            {items.map(({ key, label, icon, selectedIcon }) => {
                 const selected = key === active;
-                const tint = key === "sensors" ? colors.crtGreen : colors.amber;
-                const color = selected ? tint : colors.tabInactive;
+                const color = selected ? colors.amber : colors.textDim;
                 return (
                     <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected }}
                         accessibilityLabel={label}
@@ -33,10 +32,10 @@ export function NavigationBar({ state, navigation, insets }: BottomTabBarProps) 
                                 if (!event.defaultPrevented) navigation.navigate("Sensors");
                             } else navigation.navigate("Map", { section: key });
                         }}
-                        style={({ pressed }) => [styles.item, selected && { borderTopColor: tint },
+                        style={({ pressed }) => [styles.item,
                             pressed && { backgroundColor: colors.bgSoft }]}>
-                        <Ionicons name={icon} size={21} color={color} />
-                        <Text style={[styles.label, { color }]}>{label}</Text>
+                        <Ionicons name={selected ? selectedIcon : icon} size={23} color={color} />
+                        <Text maxFontSizeMultiplier={1.5} style={[styles.label, { color }, selected && styles.selected]}>{label}</Text>
                     </Pressable>
                 );
             })}
@@ -46,8 +45,9 @@ export function NavigationBar({ state, navigation, insets }: BottomTabBarProps) 
 
 const styles = StyleSheet.create({
     bar: { flexDirection: "row", backgroundColor: colors.bg, borderTopWidth: StyleSheet.hairlineWidth,
-        borderColor: colors.amberLine },
+        borderColor: colors.line },
     item: { flex: 1, alignItems: "center", justifyContent: "center", minHeight: 56, paddingVertical: 6,
-        gap: 4, borderTopWidth: 2, borderColor: "transparent" },
-    label: { fontFamily: "monospace", textAlign: "center", textTransform: "uppercase", fontSize: 11, letterSpacing: 0.5 },
+        gap: 3 },
+    label: { textAlign: "center", fontSize: 12, fontWeight: "500" },
+    selected: { fontWeight: "700" },
 });

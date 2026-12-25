@@ -25,16 +25,16 @@ const navTheme = {
         ...DarkTheme.colors,
         background: colors.bg,
         card: colors.bgSoft,
-        primary: colors.crtGreen,
+        primary: colors.amber,
         text: colors.textPrimary,
-        border: colors.accentDim,
+        border: colors.line,
     },
 };
 
 const stackScreenOptions = {
     headerStyle: { backgroundColor: colors.bg },
-    headerTintColor: colors.crtGreen,
-    headerTitleStyle: { fontFamily: "monospace" as const },
+    headerTintColor: colors.amber,
+    headerTitleStyle: { color: colors.textPrimary },
     contentStyle: { backgroundColor: colors.bg },
 };
 
@@ -75,7 +75,7 @@ export function RootNavigator() {
                 <Tab.Screen
                     name="Sensors"
                     component={SensorsNavigator}
-                    options={{ tabBarLabel: "SENSORES" }}
+                    options={{ tabBarLabel: "Sensores" }}
                 />
             </Tab.Navigator>
         </NavigationContainer>

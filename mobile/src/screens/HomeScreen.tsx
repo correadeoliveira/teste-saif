@@ -1,22 +1,47 @@
 import React from "react";
-import { ScrollView, Text } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 
-import { CrtButton, screenStyles } from "../components/Crt";
+import { screenStyles } from "../components/Controls";
 import { LiveMotion } from "../components/LiveMotion";
+import { colors } from "../theme/colors";
 import type { SensorsNav } from "../navigation/types";
 
 type Nav = SensorsNav<"SensorsHome">;
 
+const tools = [
+    { page: "Verification", icon: "pulse-outline", label: "Analisar 10 segundos" },
+    { page: "SensorTest", icon: "recording-outline", label: "Gravar e exportar" },
+    { page: "Debug", icon: "options-outline", label: "Diagnóstico" },
+] as const;
+
 export function HomeScreen() {
     const nav = useNavigation<Nav>();
     return (
-        <ScrollView style={screenStyles.root} contentContainerStyle={screenStyles.content} contentInsetAdjustmentBehavior="automatic">
+        <ScrollView style={screenStyles.root} contentContainerStyle={screenStyles.content}
+            contentInsetAdjustmentBehavior="automatic">
             <LiveMotion />
-            <Text style={screenStyles.title}>FERRAMENTAS</Text>
-            <CrtButton label="ANALISAR 10 SEGUNDOS" onPress={() => nav.navigate("Verification")} />
-            <CrtButton label="GRAVAR E EXPORTAR" onPress={() => nav.navigate("SensorTest")} />
-            <CrtButton label="DIAGNÓSTICO" onPress={() => nav.navigate("Debug")} />
+            <Text accessibilityRole="header" style={screenStyles.title}>Ferramentas</Text>
+            <View>
+                {tools.map(({ page, icon, label }) => (
+                    <Pressable key={page} accessibilityRole="button" accessibilityLabel={label}
+                        onPress={() => nav.navigate(page)} style={({ pressed }) => [styles.tool, pressed && styles.pressed]}>
+                        <Ionicons name={icon} size={22} color={colors.amber} />
+                        <Text style={styles.label}>{label}</Text>
+                        <Ionicons name="chevron-forward" size={17} color={colors.textDim} />
+                    </Pressable>
+                ))}
+            </View>
         </ScrollView>
     );
 }
+
+const styles = StyleSheet.create({
+    tool: {
+        minHeight: 54, paddingVertical: 10, flexDirection: "row", gap: 12, alignItems: "center",
+        borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
+    },
+    label: { flex: 1, fontSize: 16, fontWeight: "500", color: colors.textPrimary },
+    pressed: { opacity: 0.65 },
+});

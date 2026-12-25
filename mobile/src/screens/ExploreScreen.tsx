@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Alert, Linking, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Alert, Linking, StyleSheet, View } from "react-native";
 import { useIsFocused, useRoute, type RouteProp } from "@react-navigation/native";
 import type { RootTabParamList } from "../navigation/types";
 import { MapScreen } from "./MapScreen";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
-import { CrtButton } from "../components/Crt";
+import { ActionButton } from "../components/Controls";
 import { MotionLine } from "../components/LiveMotion";
 import { PanicButton } from "../components/PanicButton";
 import { getCurrent } from "../services/location";
@@ -109,25 +109,21 @@ export function ExploreScreen() {
         }
     }
 
-    if (state === "failed") return (
-        <View style={styles.root}>
-            <MapScreen />
-            <View style={styles.retry}>
-                <CrtButton label="REABRIR MAPA DE RISCO" onPress={() => {
-                    setAttempt((n) => n + 1);
-                    setState("starting");
-                }} />
-            </View>
-        </View>
-    );
-
     return (
-        <SafeAreaView edges={["top"]} style={styles.root}>
+        <SafeAreaView edges={["top", "left", "right"]} style={styles.root}>
             <View style={styles.header}>
                 <MotionLine />
-                <PanicButton inline />
+                <PanicButton />
             </View>
-            <WebView<object>
+            {state === "failed" ? <>
+                <MapScreen />
+                <View style={styles.retry}>
+                    <ActionButton variant="primary" icon="refresh" label="Reabrir mapa de risco" onPress={() => {
+                        setAttempt((n) => n + 1);
+                        setState("starting");
+                    }} />
+                </View>
+            </> : <WebView<object>
                 ref={browser}
                 key={attempt}
                 style={styles.root}
@@ -147,16 +143,23 @@ export function ExploreScreen() {
                 bounces={false}
                 scrollEnabled={false}
                 startInLoadingState
-            />
+                renderLoading={() => (
+                    <View style={styles.loading}>
+                        <ActivityIndicator color={colors.amber} accessibilityLabel="Abrindo o mapa de risco" />
+                    </View>
+                )}
+            />}
         </SafeAreaView>
     );
 }
 
 const styles = StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.bg },
-    retry: { position: "absolute", bottom: 78, left: 16, right: 16, backgroundColor: colors.bg },
+    retry: { paddingVertical: 12, paddingHorizontal: 16 },
+    loading: { ...StyleSheet.absoluteFill, justifyContent: "center", backgroundColor: colors.bg },
     header: {
         flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "space-between",
-        paddingHorizontal: 14, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.amberLine,
+        minHeight: 52, paddingHorizontal: 16, paddingVertical: 3,
+        borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
     },
 });

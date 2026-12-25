@@ -1,24 +1,18 @@
-/**
- * Paleta SAIFEN — espelha web/style.css.
- * Phosphor green CRT sobre preto absoluto.
- */
+// Night navigation. Match the embedded map and reserve mint for sensor feedback.
 export const colors = {
-    bg:           "#000000",
-    bgSoft:       "#0A0F0A",
-    amber:        "#FFCB00",
-    amberLine:    "#584600",
-    tabInactive:  "#C5BD9E",
-    crtGreen:     "#00FF9F",
-    neonGreen:    "#39FF14",
-    accentDim:    "rgba(0, 255, 159, 0.35)",
-    textPrimary:  "#E6FFE6",
-    textDim:      "#93BAA7",
-    danger:       "#FF5454",
-    warning:      "#FFD93D",
+    bg: "#10161C",
+    bgSoft: "#19222B",
+    line: "#303C47",
+    amber: "#FFC34B",
+    mint: "#54DFB3",
+    textPrimary: "#F4F6F8",
+    textDim: "#A9B8C6",
+    danger: "#FF7777",
+    dangerSoft: "#381F25",
     threat: {
-        low:      "#39FF14",
-        medium:   "#FFD93D",
-        high:     "#FF8C42",
-        critical: "#FF5454",
+        low: "#54DFB3",
+        medium: "#FFC34B",
+        high: "#FF934D",
+        critical: "#FF7777",
     },
 } as const;

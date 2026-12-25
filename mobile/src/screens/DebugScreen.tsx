@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { ScrollView, Text } from "react-native";
 
-import { CrtButton, Hud, screenStyles } from "../components/Crt";
+import { ActionButton, Readings, screenStyles } from "../components/Controls";
 import { useSensorStream } from "../hooks/useSensorStream";
 import { analyzeMotion } from "../services/motion";
 import { loadMotionModel } from "../services/modelLoader";
@@ -17,7 +17,7 @@ export function DebugScreen() {
 
     const replay = () => {
         const r = analyzeMotion(simulateWalking(), model);
-        setLastScore("score" in r ? `${r.status} ${r.score.toFixed(4)} win=${r.n_windows}` : r.status);
+        setLastScore("score" in r ? `${r.status} ${r.score.toFixed(4)} · ${r.n_windows} janelas` : r.status);
     };
 
     const liveLine = useMemo(() => {
@@ -28,22 +28,28 @@ export function DebugScreen() {
 
     return (
         <ScrollView style={screenStyles.root} contentContainerStyle={screenStyles.content}>
-            <Text style={screenStyles.title}>SENSORES E SIMULAÇÃO</Text>
-            <Hud
-                title="MODELO DE EXEMPLO"
+            <Text accessibilityRole="header" style={screenStyles.title}>Sensores e simulação</Text>
+            <Readings
+                title="Modelo de exemplo"
                 lines={[
-                    `model: ${model?.version ?? "—"}  type: ${model?.type ?? "—"}`,
-                    `target_hz: ${TARGET_HZ}  window_ms: ${WINDOW_MS}  features: ${model?.feature_names.length ?? 0}`,
-                    `live_hz≈${hz.toFixed(1)}  samples: ${stream.count}`,
+                    `Versão ${model?.version ?? "—"} · ${model?.type ?? "—"}`,
+                    `Alvo ${TARGET_HZ} Hz · ${WINDOW_MS} ms · ${model?.feature_names.length ?? 0} atributos`,
+                    `${hz.toFixed(1)} Hz · ${stream.count} amostras`,
                     liveLine,
                     `Simulação · ${lastScore}`,
                 ]}
             />
-            <CrtButton
-                label={stream.status === "running" ? "PARAR LEITURA" : "INICIAR LEITURA"}
+            {stream.status === "unavailable" && (
+                <Text accessibilityRole="alert" style={screenStyles.error}>
+                    Sensor indisponível. Confira as permissões ou simule com dados de exemplo.
+                </Text>
+            )}
+            <ActionButton
+                label={stream.status === "running" ? "Parar leitura" : "Iniciar leitura"}
+                variant={stream.status === "running" ? "danger" : "primary"}
                 onPress={() => (stream.status === "running" ? stream.stop() : void stream.start())}
             />
-            <CrtButton label="SIMULAR COM DADOS DE EXEMPLO" onPress={replay} />
+            <ActionButton label="Simular com dados de exemplo" onPress={replay} />
         </ScrollView>
     );
 }

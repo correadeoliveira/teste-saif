@@ -2,7 +2,7 @@ import React from "react";
 import { ScrollView, Text } from "react-native";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 
-import { CrtButton, Hud, screenStyles } from "../components/Crt";
+import { ActionButton, Readings, screenStyles } from "../components/Controls";
 import type { SensorsNav, SensorsStackParamList } from "../navigation/types";
 import { MOTION_CONTEXT_NAMES } from "../services/motion";
 
@@ -16,18 +16,18 @@ export function ResultScreen() {
     const scored = result.status === "expected" || result.status === "atypical";
 
     const title = {
-        calibrating: "CALIBRANDO",
-        expected: "MOVIMENTO HABITUAL",
-        atypical: "MOVIMENTO ATÍPICO",
-        insufficient_signal: "SINAL INSUFICIENTE",
-        model_unavailable: "REFERÊNCIA INDISPONÍVEL",
+        calibrating: "Calibrando",
+        expected: "Movimento habitual",
+        atypical: "Movimento atípico",
+        insufficient_signal: "Sinal insuficiente",
+        model_unavailable: "Referência indisponível",
     }[result.status];
 
     return (
         <ScrollView style={screenStyles.root} contentContainerStyle={screenStyles.content}>
-            <Text style={screenStyles.title}>{params.simulated ? "SIMULAÇÃO" : "SEU PADRÃO DE USO"}</Text>
+            <Text accessibilityRole="header" style={screenStyles.title}>{params.simulated ? "Simulação" : "Seu padrão de uso"}</Text>
             {params.simulated && <Text style={screenStyles.dim}>Referência demonstrativa. A simulação não altera sua calibração.</Text>}
-            <Hud
+            <Readings
                 title={title}
                 lines={scored ? [
                     "activity" in result ? (result.activity === "still" ? "Repouso" : "Em movimento") : MOTION_CONTEXT_NAMES[result.context],
@@ -38,8 +38,8 @@ export function ResultScreen() {
                     ? `Janelas válidas · ${result.n_windows} de 2 necessárias`
                     : "O modelo de movimento está indisponível."]}
             />
-            <CrtButton label="NOVA ANÁLISE" onPress={() => nav.replace("Collecting")} />
-            <CrtButton label="MAPA" onPress={() => nav.navigate("Map", { section: "mapa" })} />
+            <ActionButton label="Nova análise" variant="primary" icon="refresh" onPress={() => nav.replace("Collecting")} />
+            <ActionButton label="Ver mapa" icon="map-outline" onPress={() => nav.navigate("Map", { section: "mapa" })} />
         </ScrollView>
     );
 }

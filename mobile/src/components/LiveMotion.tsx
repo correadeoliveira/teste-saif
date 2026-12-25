@@ -1,12 +1,12 @@
 import React, { useSyncExternalStore } from "react";
-import { Alert, Linking, Platform, Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { Alert, Linking, Platform, Pressable, StyleSheet, Switch, Text, useWindowDimensions, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { MotionSnapshot } from "../services/motionMonitor";
 import { MIN_OBSERVATIONS, REFERENCE_SECONDS } from "../services/motionReference";
 import { motionMonitor } from "../services/sensors";
 import { motionHistory } from "../tasks/motionTask";
 import { colors } from "../theme/colors";
-import { screenStyles } from "./Crt";
+import { screenStyles } from "./Controls";
 
 export function useLiveMotion() {
     return useSyncExternalStore(motionMonitor.subscribe, motionMonitor.getSnapshot);
@@ -23,14 +23,30 @@ function label({ state, result }: MotionSnapshot) {
     return result.activity === "still" ? "Em repouso" : "Em movimento";
 }
 
+function statusColor({ state, result }: MotionSnapshot) {
+    if (state === "silent" || state === "unavailable" || result?.status === "atypical") return colors.amber;
+    return state === "live" ? colors.mint : colors.textDim;
+}
+
 export function MotionLine() {
     const live = useLiveMotion();
+    const { width, fontScale } = useWindowDimensions();
+    const compact = width < 365 || fontScale > 1.1;
+    const tint = statusColor(live);
+    const frequency = live.quality ? `, ${live.quality.observed_hz.toFixed(0)} Hz` : "";
     return (
-        <View style={styles.summary}>
-            <Text style={styles.title}>SAIFEN · MOVIMENTO</Text>
-            <Text style={styles.readout}>
-                {label(live)}{live.quality ? ` · ${live.quality.observed_hz.toFixed(0)} Hz` : ""}
-            </Text>
+        <View style={[styles.brand, compact && styles.compact]}>
+            <View style={styles.wordmark} accessible accessibilityLabel="SAIFEN">
+                <View style={styles.symbol}>
+                    <Ionicons name="shield" size={30} color={colors.amber} />
+                    <Ionicons name="navigate" size={15} color={colors.bg} style={styles.arrow} />
+                </View>
+                <Text allowFontScaling={false} style={styles.logo}>SAIFEN</Text>
+            </View>
+            <View style={styles.signal} accessible accessibilityLabel={`Movimento, ${label(live)}${frequency}`}>
+                <Ionicons name={live.state === "paused" ? "pause" : "pulse-outline"} size={16} color={tint} />
+                <Text maxFontSizeMultiplier={1.5} style={[styles.signalText, { color: tint }]}>{label(live)}</Text>
+            </View>
         </View>
     );
 }
@@ -39,7 +55,8 @@ function Progress({ count, title }: { count: number; title: string }) {
     const fraction = Math.min(1, count / MIN_OBSERVATIONS);
     const description = fraction === 1 ? "Pronto" : `${Math.round(fraction * REFERENCE_SECONDS)} / ${REFERENCE_SECONDS} s`;
     return (
-        <View style={styles.progress} accessible accessibilityLabel={`${title}, ${description}`}>
+        <View style={styles.progress} accessible accessibilityRole="progressbar" accessibilityLabel={title}
+            accessibilityValue={{ min: 0, max: 100, now: Math.round(fraction * 100), text: description }}>
             <View style={styles.row}>
                 <Text style={styles.readout}>{title}</Text>
                 <Text style={styles.value}>{description}</Text>
@@ -49,13 +66,15 @@ function Progress({ count, title }: { count: number; title: string }) {
     );
 }
 
+const switchColors = { true: "#13825F", false: colors.line };
+
 function BackgroundMotion({ paused }: { paused: boolean }) {
     const history = useSyncExternalStore(motionHistory.subscribe, motionHistory.getSnapshot);
     const { getSnapshot, subscribe } = motionMonitor.calibration;
     const { remember, recording, saving } = useSyncExternalStore(subscribe, getSnapshot);
     if (Platform.OS !== "ios") return null;
     if (history.status === "unsupported") return (
-        <Text style={styles.note}>A análise em segundo plano exige a versão própria do SAIFEN para iPhone. No Expo Go, use o app aberto.</Text>
+        <Text style={styles.note}>No Expo Go, mantenha o app aberto. Para analisar em segundo plano, use a versão própria do SAIFEN para iPhone.</Text>
     );
 
     const request = (enabled: boolean) => {
@@ -68,11 +87,11 @@ function BackgroundMotion({ paused }: { paused: boolean }) {
     };
     return (
         <View style={styles.background}>
-            <View style={styles.row}>
-                <Text style={[styles.readout, { flex: 1 }]}>Aprender em segundo plano</Text>
-                <Switch accessibilityLabel="Aprender em segundo plano" value={!!recording}
+            <View style={[styles.row, styles.settingRow]}>
+                <Text style={styles.setting}>Aprender em segundo plano</Text>
+                <Switch hitSlop={8} accessibilityLabel="Aprender em segundo plano" value={!!recording}
                     disabled={saving || !remember || paused || history.status === "requesting"}
-                    trackColor={{ true: "#008455", false: "#46554C" }} onValueChange={request} />
+                    trackColor={switchColors} onValueChange={request} />
             </View>
             {history.status === "denied" ? (
                 <Pressable accessibilityRole="button" style={styles.erase} onPress={() => void Linking.openSettings()}>
@@ -122,32 +141,29 @@ export function LiveMotion() {
         <>
             <View style={styles.panel}>
                 <View style={styles.row}>
-                    <View style={styles.summary}>
-                        <Text style={styles.title}>MOVIMENTO</Text>
-                        <Text style={[styles.headline, result?.status === "atypical" && { color: colors.warning }]}>
-                            {label(live)}
-                        </Text>
-                    </View>
-                    <Pressable accessibilityRole="button" onPress={() => {
+                    <Text accessibilityRole="header" style={[styles.headline, result?.status === "atypical" && { color: colors.amber }]}>
+                        {label(live)}
+                    </Text>
+                    <Pressable accessibilityRole="button" accessibilityLabel={retry ? "Tentar medir o movimento de novo" : `${action} análise de movimento`} onPress={() => {
                         if (!retry && !paused) void motionHistory.setEnabled(false);
                         void motionMonitor.setEnabled(retry || paused);
                     }}
                         style={({ pressed }) => [styles.control, pressed && styles.pressed]}>
-                        <Ionicons name={retry ? "refresh" : paused ? "play" : "pause"} color={colors.crtGreen} size={16}/>
-                        <Text style={styles.value}>{action}</Text>
+                        <Ionicons name={retry ? "refresh" : paused ? "play" : "pause"} color={colors.amber} size={16} />
+                        <Text style={styles.action}>{action}</Text>
                     </Pressable>
                 </View>
                 {quality && trace ? <>
-                    <View style={styles.chart} accessible accessibilityLabel="Variação da aceleração nos últimos quatro segundos">
+                    <View style={styles.chart} accessible accessibilityLabel={`Pico de variação da aceleração nos últimos quatro segundos, ${Math.max(...trace).toFixed(2)} m/s²`}>
                         {trace.map((peak, i) => (
-                            <View key={i} style={[styles.bar, { height: Math.min(60, peak * 15) }]} />
+                            <View key={i} style={[styles.bar, { height: Math.min(72, peak * 18) }]} />
                         ))}
                     </View>
                     <View style={styles.row}>
-                        <Text style={screenStyles.dim}>Aceleração · 4 s</Text>
+                        <Text style={[screenStyles.dim, { flexShrink: 1 }]}>Aceleração · últimos 4 s</Text>
                         <Text style={styles.value}>{quality.observed_hz.toFixed(1)} Hz</Text>
                     </View>
-                    <Text style={styles.readout}>Variação · {quality.dynamic_accel_rms_m_s2?.toFixed(2)} m/s²</Text>
+                    <Text style={styles.readout}>Variação · {quality.dynamic_accel_rms_m_s2 == null ? "sem leitura" : `${quality.dynamic_accel_rms_m_s2.toFixed(2)} m/s²`}</Text>
                     <Text style={styles.readout}>Giro · {quality.gyro_magnitude_rms_rad_s == null
                         ? "sem leitura" : `${quality.gyro_magnitude_rms_rad_s.toFixed(2)} rad/s · ${Math.round((quality.gyro_coverage ?? 0) * 100)}% de cobertura`}</Text>
                     {result && "score" in result && decisions && (
@@ -157,19 +173,20 @@ export function LiveMotion() {
                 </> : <Text style={screenStyles.body}>{paused ? "Análise automática pausada." : retry
                     ? "Confira o acesso aos sensores e tente novamente." : "Aguardando sinal do aparelho…"}</Text>}
             </View>
-            <Text style={styles.section}>SEU PADRÃO DE USO</Text>
+            <Text accessibilityRole="header" style={[screenStyles.title, styles.section]}>Seu padrão de uso</Text>
             <Progress title="Repouso" count={summary.still} />
             <Progress title="Em movimento" count={summary.moving} />
             <Text style={styles.note}>
                 {Math.min(summary.still, summary.moving) < MIN_OBSERVATIONS
-                    ? "Use o aparelho normalmente. Cada situação precisa de 30 s de sinal válido, que podem ser acumulados aos poucos."
+                    ? `Use o aparelho normalmente. A análise acumula ${REFERENCE_SECONDS} s de sinal válido em cada situação.`
                     : "A referência se atualiza durante o uso. Uma variação incomum não identifica quem está com o aparelho."}
             </Text>
-            <View style={styles.row}>
-                <Text style={[styles.readout, { flex: 1 }]}>{rememberLabel}</Text>
-                <Switch value={summary.remember} disabled={summary.saving}
+            <Text accessibilityRole="header" style={[screenStyles.title, styles.section]}>Memória e privacidade</Text>
+            <View style={[styles.row, styles.settingRow]}>
+                <Text style={styles.setting}>{rememberLabel}</Text>
+                <Switch hitSlop={8} value={summary.remember} disabled={summary.saving}
                     accessibilityLabel={rememberLabel}
-                    trackColor={{ true: "#008455", false: "#46554C" }}
+                    trackColor={switchColors}
                     onValueChange={async (next) => {
                         if (!next) await motionHistory.setEnabled(false);
                         await calibration.setRemember(next);
@@ -178,10 +195,11 @@ export function LiveMotion() {
             <Text style={styles.note}>{summary.remember
                 ? "A calibração fica só neste aparelho, em um resumo numérico protegido."
                 : "A referência fica na memória até fechar o app. As leituras brutas são descartadas."}</Text>
-            {summary.error && <Text accessibilityRole="alert" style={[styles.note, { color: colors.warning }]}>{summary.error}</Text>}
+            {summary.error && <Text accessibilityRole="alert" style={[styles.note, { color: colors.amber }]}>{summary.error}</Text>}
             <BackgroundMotion paused={paused} />
             <Pressable accessibilityRole="button" disabled={summary.saving} onPress={reset}
-                style={({ pressed }) => [styles.erase, pressed && styles.pressed]}>
+                accessibilityLabel="Apagar referência" accessibilityState={{ disabled: summary.saving }}
+                style={({ pressed }) => [styles.erase, (pressed || summary.saving) && styles.pressed]}>
                 <Ionicons name="trash-outline" size={16} color={colors.danger} />
                 <Text style={[styles.readout, { color: colors.danger }]}>Apagar referência</Text>
             </Pressable>
@@ -190,23 +208,31 @@ export function LiveMotion() {
 }
 
 const styles = StyleSheet.create({
-    summary: { flexShrink: 1, gap: 4 },
-    background: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.accentDim, paddingTop: 12, gap: 8 },
-    panel: { gap: 8, padding: 14, borderWidth: 1, borderColor: colors.accentDim, backgroundColor: colors.bgSoft },
+    brand: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8 },
+    compact: { flexDirection: "column", alignItems: "flex-start", gap: 1 },
+    wordmark: { flexDirection: "row", alignItems: "center", gap: 6 },
+    symbol: { alignItems: "center", justifyContent: "center" },
+    arrow: { position: "absolute", transform: [{ translateY: -1 }] },
+    logo: { color: colors.textPrimary, fontSize: 17, fontWeight: "800", letterSpacing: 1.2 },
+    signal: { flexGrow: 1, flexShrink: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 },
+    signalText: { fontSize: 13, fontWeight: "500", flexShrink: 1 },
+    panel: { gap: 10, padding: 16, borderRadius: 18, backgroundColor: colors.bgSoft },
     row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, minHeight: 24 },
-    title: { color: colors.crtGreen, fontFamily: "monospace", fontSize: 12, letterSpacing: 1 },
-    section: { color: colors.crtGreen, fontFamily: "monospace", fontSize: 14, letterSpacing: 1.5, marginTop: 10 },
-    headline: { color: colors.textPrimary, fontSize: 20, fontWeight: "600" },
-    readout: { color: colors.textPrimary, fontFamily: "monospace", fontSize: 13, lineHeight: 19 },
+    section: { marginTop: 12 },
+    headline: { color: colors.textPrimary, fontSize: 24, fontWeight: "700", letterSpacing: -0.5, flexShrink: 1 },
+    readout: { color: colors.textPrimary, fontSize: 15, lineHeight: 21, flexShrink: 1, fontVariant: ["tabular-nums"] },
     note: { color: colors.textDim, fontSize: 15, lineHeight: 21 },
-    value: { color: colors.crtGreen, fontFamily: "monospace", fontSize: 13 },
-    chart: { height: 66, flexDirection: "row", gap: 3, alignItems: "flex-end", borderBottomWidth: 1, borderColor: colors.accentDim },
-    bar: { flex: 1, backgroundColor: colors.crtGreen },
-    progress: { gap: 5 },
-    track: { height: 4, backgroundColor: "#1B3629" },
-    fill: { height: 4, backgroundColor: colors.crtGreen },
-    control: { flexDirection: "row", gap: 5, alignItems: "center", minHeight: 44, maxWidth: "49%", paddingHorizontal: 9,
-        borderColor: colors.accentDim, borderWidth: 1 },
+    value: { color: colors.mint, fontSize: 14, fontWeight: "600", flexShrink: 1, fontVariant: ["tabular-nums"] },
+    chart: { height: 78, flexDirection: "row", gap: 4, alignItems: "flex-end", borderBottomWidth: 1, borderColor: colors.line },
+    bar: { flex: 1, backgroundColor: colors.mint, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
+    progress: { gap: 7 },
+    track: { height: 6, backgroundColor: colors.line, borderRadius: 3 },
+    fill: { height: 6, backgroundColor: colors.mint, borderRadius: 3 },
+    settingRow: { minHeight: 44 },
+    setting: { flex: 1, color: colors.textPrimary, fontSize: 17, fontWeight: "500" },
+    background: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line, paddingTop: 14, gap: 8 },
+    control: { flexDirection: "row", gap: 5, alignItems: "center", minHeight: 44, maxWidth: "48%", paddingHorizontal: 4 },
+    action: { fontSize: 15, fontWeight: "600", color: colors.amber, flexShrink: 1 },
     erase: { flexDirection: "row", gap: 8, alignItems: "center", minHeight: 44 },
-    pressed: { backgroundColor: colors.accentDim },
+    pressed: { opacity: 0.65 },
 });

@@ -1,13 +1,16 @@
 import React, { useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import { colors } from "../theme/colors";
-import { CrtButton } from "./Crt";
+import { ActionButton, screenStyles } from "./Controls";
 import type { CrimeType, PanicResult } from "../services/crimes";
 import { reportPanic } from "../services/crimes";
 import { getCurrent } from "../services/location";
 
 const TYPES: CrimeType[] = ["outros", "furto", "roubo"];
+const NAMES: Record<CrimeType, string> = { outros: "Outros", furto: "Furto", roubo: "Roubo" };
 
 function describeResult(result: PanicResult): string {
     if (result.ok) {
@@ -19,7 +22,7 @@ function describeResult(result: PanicResult): string {
     return "O SAIFEN recusou o relato. Confira os dados e tente novamente.";
 }
 
-export function PanicButton({ inline = false }: { inline?: boolean }) {
+export function PanicButton() {
     const [open, setOpen] = useState(false);
     const [crimeType, setCrimeType] = useState<CrimeType>("outros");
     const [busy, setBusy] = useState(false);
@@ -55,109 +58,82 @@ export function PanicButton({ inline = false }: { inline?: boolean }) {
         <>
             <Pressable
                 onPress={() => setOpen(true)}
-                style={({ pressed }) => [styles.fab, inline && styles.inline, pressed && styles.fabPressed]}
-                accessibilityLabel="Registrar ocorrência no SAIFEN"
+                style={({ pressed }) => [styles.trigger, pressed && styles.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel="Pânico. Registrar ocorrência no SAIFEN"
+                accessibilityHint="Abre um relato comunitário. Não aciona a polícia."
             >
-                <Text style={styles.fabText}>PÂNICO</Text>
+                <View style={styles.alert}>
+                    <Ionicons name="alert-circle-outline" size={18} color={colors.danger} />
+                    <Text maxFontSizeMultiplier={1.5} style={styles.alertLabel}>Pânico</Text>
+                </View>
             </Pressable>
 
             <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
-                <View style={styles.backdrop}>
+                <SafeAreaView style={styles.backdrop} edges={["top", "left", "right"]}>
                     <ScrollView style={styles.sheet} contentContainerStyle={styles.content}>
-                        <Text style={styles.title}>RELATO COMUNITÁRIO</Text>
-                        <Text style={styles.body}>
-                            O SAIFEN recebe o tipo de ocorrência e sua localização atual. Este relato não aciona a polícia nem registra um boletim oficial.
+                        <Text accessibilityRole="header" style={screenStyles.title}>Relatar ocorrência</Text>
+                        <Text style={screenStyles.body}>
+                            Este relato não aciona a polícia nem registra um boletim oficial.
                         </Text>
-                        <View style={styles.types}>
-                            {TYPES.map((t) => (
-                                <Pressable
-                                    key={t}
-                                    disabled={busy || result?.ok}
-                                    onPress={() => setCrimeType(t)}
-                                    style={[styles.chip, crimeType === t && styles.chipOn]}
-                                >
-                                    <Text style={[styles.chipText, crimeType === t && styles.chipTextOn]}>
-                                        {t.toUpperCase()}
-                                    </Text>
-                                </Pressable>
-                            ))}
-                        </View>
-                        {result ? (
-                            <Text style={[styles.body, { color: result.ok ? colors.crtGreen : colors.danger }]}>
+                        {!result?.ok && <>
+                            <Text style={screenStyles.dim}>
+                                O SAIFEN recebe o tipo de ocorrência, o horário, a localização atual e um identificador deste aparelho.
+                            </Text>
+                            <View style={styles.types} accessibilityRole="radiogroup" accessibilityLabel="Tipo de ocorrência">
+                                {TYPES.map((type) => (
+                                    <Pressable
+                                        key={type}
+                                        accessibilityRole="radio"
+                                        accessibilityState={{ checked: type === crimeType, disabled: busy }}
+                                        accessibilityLabel={NAMES[type]}
+                                        disabled={busy}
+                                        onPress={() => setCrimeType(type)}
+                                        style={({ pressed }) => [styles.choice, crimeType === type && styles.active,
+                                            pressed && styles.pressed]}
+                                    >
+                                        {crimeType === type && <Ionicons name="checkmark" size={16} color={colors.amber} />}
+                                        <Text style={[styles.name, crimeType === type && styles.selected]}>{NAMES[type]}</Text>
+                                    </Pressable>
+                                ))}
+                            </View>
+                        </>}
+                        {result && (
+                            <Text accessibilityRole="alert" style={[screenStyles.body, { color: result.ok ? colors.mint : colors.danger }]}>
                                 {describeResult(result)}
                             </Text>
-                        ) : null}
-                        <CrtButton
-                            label={busy ? "ENVIANDO…" : "ENVIAR AO SAIFEN"}
-                            danger
-                            disabled={busy || result?.ok === true}
+                        )}
+                        {!result?.ok && <ActionButton
+                            label={busy ? "Enviando…" : "Enviar ao SAIFEN"}
+                            variant="primary"
+                            disabled={busy}
                             onPress={() => void onSend()}
-                        />
-                        <CrtButton label={result?.ok ? "FECHAR" : "CANCELAR"} disabled={busy} onPress={close} />
+                        />}
+                        <ActionButton label={result?.ok ? "Fechar" : "Cancelar"} disabled={busy} onPress={close} />
                     </ScrollView>
-                </View>
+                </SafeAreaView>
             </Modal>
         </>
     );
 }
 
 const styles = StyleSheet.create({
-    fab: {
-        position: "absolute",
-        right: 16,
-        bottom: 16,
-        borderWidth: 1,
-        borderColor: colors.danger,
-        backgroundColor: "rgba(0,0,0,0.82)",
-        paddingVertical: 14,
-        paddingHorizontal: 16,
-        minWidth: 96,
-        alignItems: "center",
+    trigger: { minHeight: 44, justifyContent: "center" },
+    alert: {
+        backgroundColor: colors.dangerSoft, flexDirection: "row", alignItems: "center", gap: 5,
+        borderRadius: 17, paddingVertical: 8, paddingHorizontal: 11,
     },
-    inline: { position: "relative", right: 0, bottom: 0 },
-    fabPressed: { backgroundColor: "rgba(255,84,84,0.18)" },
-    fabText: {
-        color: colors.danger,
-        fontFamily: "monospace",
-        letterSpacing: 2,
-        fontSize: 13,
+    alertLabel: { color: colors.danger, fontSize: 14, fontWeight: "600" },
+    pressed: { opacity: 0.7 },
+    backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.62)", justifyContent: "flex-end" },
+    sheet: { flexGrow: 0, backgroundColor: colors.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
+    content: { padding: 22, paddingBottom: 44, gap: 14 },
+    types: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 6 },
+    choice: {
+        flexDirection: "row", flexGrow: 1, alignItems: "center", justifyContent: "center",
+        gap: 4, padding: 9, minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: colors.line,
     },
-    backdrop: {
-        flex: 1,
-        backgroundColor: "rgba(0,0,0,0.72)",
-        justifyContent: "flex-end",
-        padding: 16,
-    },
-    sheet: {
-        flexGrow: 0,
-        backgroundColor: colors.bg,
-        borderWidth: 1,
-        borderColor: colors.danger,
-    },
-    content: {
-        padding: 16,
-        gap: 10,
-    },
-    title: {
-        color: colors.danger,
-        fontFamily: "monospace",
-        fontSize: 14,
-        letterSpacing: 2,
-    },
-    body: {
-        color: colors.textPrimary,
-        fontFamily: "monospace",
-        fontSize: 12,
-        lineHeight: 18,
-    },
-    types: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-    chip: {
-        borderWidth: 1,
-        borderColor: colors.accentDim,
-        paddingVertical: 6,
-        paddingHorizontal: 10,
-    },
-    chipOn: { borderColor: colors.crtGreen, backgroundColor: "rgba(0,255,159,0.12)" },
-    chipText: { color: colors.textDim, fontFamily: "monospace", fontSize: 11 },
-    chipTextOn: { color: colors.crtGreen },
+    active: { borderColor: colors.amber, backgroundColor: colors.bgSoft },
+    name: { color: colors.textPrimary, fontWeight: "500", fontSize: 15 },
+    selected: { color: colors.amber, fontWeight: "600" },
 });

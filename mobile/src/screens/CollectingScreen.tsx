@@ -3,7 +3,7 @@ import { ScrollView, Text } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
-import { CrtButton, Hud, screenStyles } from "../components/Crt";
+import { ActionButton, Readings, screenStyles } from "../components/Controls";
 import { useSensorStream } from "../hooks/useSensorStream";
 import type { SensorsStackParamList } from "../navigation/types";
 import { effectiveHz } from "../services/imuMerge";
@@ -13,7 +13,6 @@ import { analyzeMotion } from "../services/motion";
 import { simulateWalking } from "../services/syntheticImu";
 import { logMotionAnalysis } from "../services/telemetry";
 import type { ImuSample } from "../services/types";
-import { colors } from "../theme/colors";
 
 type Nav = NativeStackNavigationProp<SensorsStackParamList, "Collecting">;
 
@@ -40,7 +39,7 @@ export function CollectingScreen() {
         setError(null);
         setStarting(true);
         try {
-            if (!(await stream.start())) setError("Acelerômetro indisponível. Use SIMULAR.");
+            if (!(await stream.start())) setError("Acelerômetro indisponível. Confira a permissão ou simule com dados de exemplo.");
         } finally {
             setStarting(false);
         }
@@ -50,22 +49,24 @@ export function CollectingScreen() {
     const running = stream.status === "running";
     return (
         <ScrollView style={screenStyles.root} contentContainerStyle={screenStyles.content}>
-            <Text style={screenStyles.title}>ANÁLISE DE 10 S</Text>
-            <Hud
-                title="LEITURA"
+            <Text accessibilityRole="header" style={screenStyles.title}>Análise de 10 segundos</Text>
+            <Readings
+                title="Leitura"
                 lines={[
                     `${running ? "Medindo" : "Pronto"} · ${stream.count} amostras`,
                     `${(stream.elapsedMs / 1000).toFixed(1)} / 10 s · ${hz.toFixed(1)} Hz`,
                 ]}
             />
-            {error ? <Text style={[screenStyles.body, { color: colors.danger }]}>{error}</Text> : null}
-            <CrtButton
-                label={running ? "CANCELAR" : "INICIAR 10 S"}
+            {error ? <Text accessibilityRole="alert" style={screenStyles.error}>{error}</Text> : null}
+            <ActionButton
+                label={starting ? "Iniciando…" : running ? "Cancelar" : "Iniciar leitura"}
+                variant={running ? "danger" : "primary"}
+                icon={running ? "stop" : "play"}
                 onPress={() => (running ? stream.stop() : void onStart())}
                 disabled={starting}
             />
-            <CrtButton
-                label="SIMULAR COM DADOS DE EXEMPLO"
+            <ActionButton
+                label="Simular com dados de exemplo"
                 onPress={() => finish(simulateWalking(), true)}
                 disabled={running || starting}
             />
