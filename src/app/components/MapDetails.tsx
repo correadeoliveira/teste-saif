@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState } from "react";
 import { embedded, sendToApp, type MapFix } from "../nativeMap";
 import type { CrimeMap } from "../../map/CrimeMap.js";
+import type { SupportPoint } from "../support";
 import { RAMPS } from "../../map/heatZones.js";
 
 type Mode = "zones" | "stations" | "bridges";
@@ -23,13 +24,13 @@ const reasons = {
   single: "Só um percurso viável. Sem comparação.",
   unavailable: "Dados locais indisponíveis. Sem comparação.",
 };
-type Walk = { selected: number; error?: string; busy: boolean; active: number; result?: {
+type Walk = { selected: number; destination?: string | null; error?: string; busy: boolean; active: number; result?: {
   departure: number; options: Option[]; recommended: number; reason: keyof typeof reasons;
   sources?: { from: string; to: string; lightDate: string; year: number };
 } };
-export type Notices = Partial<Record<"safe" | "luz" | "bus" | "flow", Notice | null> & { routes: Walk | null }>;
+export type Notices = Partial<Record<"luz" | "bus" | "flow", Notice | null> & { routes: Walk | null; safe: SupportPoint[] | null }>;
 
-function Source({ href, children }: { href: string; children: string }) {
+export function Source({ href, children }: { href: string; children: string }) {
   return <a href={href} target="_blank" rel="noopener noreferrer" onClick={event => {
     if (!embedded) return;
     event.preventDefault();
@@ -44,12 +45,18 @@ const date = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 const timeOfDay = (value: number) => [Math.floor(value / 60), value % 60].map(n => String(n).padStart(2, "0")).join(":");
 
 function WalkingPanel({ walk, map, fix }: { walk: Walk; map: CrimeMap; fix?: MapFix | null }) {
-  const { selected, result, busy, error, active } = walk;
+  const { selected, destination, result, busy, error, active } = walk;
   const [departure, setDeparture] = useState("");
   const manager = map.routeManager;
+  const needsOrigin = !selected || (selected === 1 && !!destination);
+  const place = destination && <div className="walk-destination">B · {destination}</div>;
+  const newRoute = () => {
+    setDeparture("");
+    manager.reset();
+  };
   useLayoutEffect(() => {
-    if (selected === 2) manager.fitVisibleRoute();
-  }, [manager, selected, result, active]);
+    if (selected === 2 || destination) manager.fitVisibleRoute();
+  }, [manager, selected, destination, result, active]);
   if (result) {
     const { sources, options, recommended, reason } = result;
     const route = options[active];
@@ -64,8 +71,9 @@ function WalkingPanel({ walk, map, fix }: { walk: Walk; map: CrimeMap; fix?: Map
           <strong role="status">{compared && active !== recommended ? "Outra opção a pé" : reasons[reason]}
             {reason === "lower" && active === recommended && extra > 0 && <span> · +{extra} m</span>}
           </strong>
-          <button onClick={() => manager.reset()}>Nova rota</button>
+          <button onClick={newRoute}>Nova rota</button>
         </div>
+        {place}
         {options.length > 1 ? <div role="group" aria-label="Comparar caminhos" className="walk-options">
           {options.map((item, i) => (
             <button key={i} aria-pressed={active === i} onClick={() => manager.choose(i)}>
@@ -103,18 +111,20 @@ function WalkingPanel({ walk, map, fix }: { walk: Walk; map: CrimeMap; fix?: Map
       </section>
     );
   }
+  const undo = selected > 0 && <button onClick={busy ? newRoute : () => manager.reset(selected - 1)}>
+    {busy ? "Cancelar" : "Desfazer"}
+  </button>;
   return (
     <section aria-label="Rota a pé" className="map-info walk-info">
       <div className="map-info-row">
         <strong role="status">
-          {busy ? "Comparando caminhos…" : !selected ? "A · Toque no mapa para marcar a saída" :
+          {busy ? "Comparando caminhos…" : needsOrigin ? "A · Toque no mapa para marcar a saída" :
             selected === 1 ? "B · Toque no destino" : "A → B · A pé"}
         </strong>
-        {!selected && fix && <button onClick={() => manager.select(fix)}>Usar GPS como saída</button>}
-        {selected > 0 && <button onClick={() => manager.reset(busy ? 0 : selected - 1)}>
-          {busy ? "Cancelar" : "Desfazer"}
-        </button>}
+        {needsOrigin && fix && <button onClick={() => manager.select(fix)}>Usar GPS como saída</button>}
+        {!needsOrigin && undo}
       </div>
+      {needsOrigin && place ? <div className="map-info-row">{place}{undo}</div> : place}
       {selected === 2 && !busy && <div className="map-info-row">
         <label className="walk-departure">Saída em SP
           <span className="walk-time">
@@ -152,7 +162,7 @@ function FlowControls({ row }: { row: Notice }) {
   </>;
 }
 
-const NAMES = { safe: "Apoio", luz: "Luz", bus: "Ônibus", flow: "Fluxo" };
+const NAMES = { luz: "Luz", bus: "Ônibus", flow: "Fluxo" };
 
 export function MapDetails({ notices, map, fix }: {
   notices: Notices; map: CrimeMap | null; fix?: MapFix | null;

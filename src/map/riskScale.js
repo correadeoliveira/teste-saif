@@ -1,6 +1,7 @@
 import { riskCuts } from '../../shared/web/risk.js';
 import { RAMPS } from './heatZones.js';
 
+/** @type {Array<[string, string, string, number]>} */
 const bands = [
     ['baixo', 'BAIXO', RAMPS.heat[0], 0.70],
     ['medio', 'MÉDIO', RAMPS.heat[1], 0.20],

@@ -1,0 +1,93 @@
+/* Leaflet moves the outer anchor. Keep the hit area independent of the glyph. */
+.support-pin {
+  width: 44px; height: 44px; display: grid; place-items: center; position: relative;
+  pointer-events: auto; font: 700 12px/1 var(--mono); --tone: var(--white);
+}
+[data-kind=delegacia], [data-symbol=delegacia] { --tone: var(--gold); }
+[data-kind=urgencia], [data-symbol=urgencia] { --tone: var(--mint); }
+[data-kind=local], [data-symbol=local] { --tone: #d5bbff; }
+[data-symbol] { color: var(--tone); }
+.support-sign {
+  display: flex; align-items: center; justify-content: center; gap: 2px;
+  min-width: 30px; height: 30px; background: var(--ink); border: 1.5px solid var(--tone);
+  color: var(--tone); border-radius: 2px; box-shadow: 0 0 0 2px #09080099, 0 3px 5px #0008;
+}
+.support-pin[data-count] .support-sign { width: 36px; }
+.support-pin[data-kind=mixed] .support-sign { border-color: var(--white); }
+.support-sign:has(svg:nth-child(3)) svg { width: 10px; }
+.support-pin[data-kind=mixed][aria-pressed=true] .support-sign { background: #493709; }
+.support-pin[data-count][aria-pressed=true] .support-sign { box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--white); }
+.support-pin[aria-pressed=true] .support-caption { max-width: min(260px, 70vw); }
+.support-sign b {
+  position: absolute; top: -1px; right: -1px; padding: 2px 3px; min-width: 16px;
+  border: 1px solid #100d03; background: var(--tone); color: var(--ink); font-size: 11px;
+}
+.support-pin[aria-pressed=true] .support-sign,
+.support-pin:focus-visible .support-sign { box-shadow: 0 0 0 2px #130e00, 0 0 0 4px var(--tone), 0 0 14px var(--tone); }
+.support-caption {
+  position: absolute; top: 100%; padding: 5px 7px; color: var(--tone); background: var(--float);
+  font-size: 12px; line-height: 1.3; width: max-content; max-width: 180px;
+  pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: none;
+}
+.support-caption[data-visible=true], .support-pin[aria-pressed=true] .support-caption, .support-pin:focus-visible .support-caption { display: block; }
+@media (hover: hover) {
+  .support-pin:hover .support-caption { display: block; }
+  .support-anchor:has(.support-pin:hover) { z-index: 1100 !important; }
+}
+.support-key { padding: 10px 0 4px; }
+.support-key [role=group] { display: flex; align-items: stretch; gap: 4px; }
+.support-key button {
+  display: flex; gap: 5px; justify-content: center; align-items: center; flex: 1 1 auto;
+  padding-inline: 5px; min-height: 44px; border-radius: 2px; font-size: 13px;
+  color: var(--white); border: 1px solid var(--edge);
+}
+.support-key button[aria-pressed=true] { color: var(--gold); border-color: currentColor; background: #ffcb0014; }
+.support-key button:has([data-symbol=urgencia])[aria-pressed=true] { color: var(--mint); background: #00ff9f11; }
+.support-key p { font-size: 12px; padding-block: 7px 4px; }
+.support-key small, .support-card small { display: block; color: var(--quiet); font-size: 12px; }
+.support-key a { text-decoration: underline; }
+.support-key + [data-risk-legend] { margin-top: 4px; border-top: 1px solid var(--edge); }
+.support-card header, .support-card h2, .support-choice { display: flex; align-items: center; gap: 9px; }
+.support-card header { justify-content: space-between; }
+.map-panel .support-card h2 {
+  margin: 0; font-size: 14px; letter-spacing: .05em; text-transform: uppercase; color: var(--gold); font-weight: 700;
+}
+.support-card h2:focus { outline: 0; }
+.support-card header button { display: grid; place-items: center; width: 44px; height: 44px; }
+.support-card h3 { font-size: 17px; line-height: 1.3; margin-bottom: 4px; font-weight: 700; }
+.support-body, .support-options { overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
+.support-body { max-height: 26cqh; font-size: 14px; }
+.support-body small { margin-top: 5px; }
+.support-options { max-height: 32cqh; }
+.support-choice { padding: 10px 2px; text-align: left; width: 100%; border-top: 1px solid var(--edge); min-height: 48px; }
+.support-choice span { flex: 1; }
+.support-choice strong { display: block; font-size: 14px; }
+.support-choice small { font-weight: 500; margin-top: 3px; }
+.support-card .primary-action { margin-top: 12px; width: 100%; }
+.map-workspace[data-inspecting=true] .readings { max-height: none; }
+.walk-destination { min-width: 0; overflow-wrap: anywhere; color: #8eeaff; font-weight: 700; padding-block: 6px; }
+
+@container (max-width: 579px) or ((width < 780px) and (height > 425px)) {
+  .map-workspace:has(.support-key) .map-canvas { bottom: clamp(110px, 100cqh - 320px, 178px); }
+  .map-workspace:has(.support-card) .map-canvas { bottom: 142px; }
+  .map-workspace[data-inspecting=true] .overlays { display: none; }
+  .map-workspace[data-inspecting=true] .view-tools { left: auto; right: var(--gap); top: calc(var(--gap) + var(--button) + 12px); }
+}
+@container (max-height: 580px) {
+  .support-key { padding-top: 6px; }
+  .support-key p { font-size: 11px; padding-block: 4px; }
+  .support-key small { font-size: 11px; }
+  .map-workspace[data-inspecting=true] .map-location [role=status] { right: calc(100% + 8px); left: auto; }
+}
+@container (max-width: 365px) {
+  .support-key button { padding-inline: 2px; gap: 2px; font-size: 12px; }
+  .support-key [role=group]:has(button:nth-child(4)) button { flex-direction: column; }
+  .support-card h3 { font-size: 15px; }
+  .support-card .primary-action { font-size: 13px; }
+}
+@container (min-width: 780px) {
+  .support-options, .support-body { max-height: none; }
+  .support-key { padding-top: 18px; }
+  .support-choice:hover { background: #ffcb0012; }
+  .support-key [role=group]:has(button:nth-child(4)) button { flex-direction: column; font-size: 12px; }
+}

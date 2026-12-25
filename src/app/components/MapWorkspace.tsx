@@ -10,6 +10,8 @@ import { MapFilterControls, sliceLabel, type MapFilterProps } from "../MapFilter
 import { MapCredits, MapDetails, type Notices } from "./MapDetails";
 import { MapLocation, useMapPosition, type useMapZone } from "./MapLocation";
 import { RealMap } from "./RealMap";
+import { SupportLayer } from "./SupportLayer";
+import type { SupportPoint } from "../support";
 
 type Props = Pick<ComponentProps<typeof RealMap>, "activeLayers" | "blockedSafePoints" | "customSafePoints" | "customRiskAreas"> & {
   setActiveLayers: (layers: Set<string>) => void;
@@ -85,6 +87,7 @@ function District({ map }: { map: CrimeMap | null }) {
 export function MapWorkspace({ visible, activeLayers, setActiveLayers, filters, zone, ...points }: Props) {
   const [map, setMap] = useState<CrimeMap | null>(null);
   const [slice, setSlice] = useState<Slice>({ source: "loading", crimeType: "all", period: "all" });
+  const [selectedSites, setSelectedSites] = useState<SupportPoint[]>([]);
   const [notices, setNotices] = useState<Notices>({});
   const filterSheet = useRef<HTMLDialogElement>(null);
   const position = useMapPosition();
@@ -92,6 +95,8 @@ export function MapWorkspace({ visible, activeLayers, setActiveLayers, filters, 
     setNotices(previous => ({ ...previous, [id]: value }));
   }, []);
   const walking = activeLayers.has("routes");
+  const support = !walking && activeLayers.has("safe") ? notices.safe : null;
+  const inspecting = !!support && selectedSites.length > 0;
   const surface = surfaces.find(item => activeLayers.has(item.id));
   const filtered = filters.activeTimes.size < 4 || filters.activeTypes.size < 3;
 
@@ -108,16 +113,18 @@ export function MapWorkspace({ visible, activeLayers, setActiveLayers, filters, 
   }, [visible]);
 
   function toggle(id: string) {
+    setSelectedSites([]);
     const next = new Set(activeLayers);
     if (next.has(id)) next.delete(id);
     else {
+      if (id === "safe") map?.getMap().closePopup();
       if (surfaces.some(item => item.id === id)) surfaces.forEach(item => next.delete(item.id));
       next.add(id);
     }
     setActiveLayers(next);
   }
 
-  return <div className="map-workspace" aria-hidden={!visible || undefined} data-heatmap-source={slice.source} data-walking={walking}>
+  return <div className="map-workspace" aria-hidden={!visible || undefined} data-heatmap-source={slice.source} data-walking={walking} data-inspecting={inspecting}>
     <div className="map-canvas">
       <RealMap {...points} position={position.fix} onReady={setMap} onNotice={onNotice}
         activeTypes={filters.activeTypes} activeLayers={activeLayers} activeTimes={filters.activeTimes} />
@@ -147,7 +154,7 @@ export function MapWorkspace({ visible, activeLayers, setActiveLayers, filters, 
         {walking ? <div className="walk-header">
           <h2><Route size={21} />Rota a pé</h2>
           <button aria-label="Fechar rota" onClick={() => toggle("routes")}><X size={21} /></button>
-        </div> : <>
+        </div> : !inspecting && <>
           <h2>Camadas</h2>
           <div className="surfaces" role="group" aria-label="Camadas de calor">
             {surfaces.map(({ id, name, icon: Icon, label }) => <button key={id} aria-pressed={activeLayers.has(id)}
@@ -155,15 +162,20 @@ export function MapWorkspace({ visible, activeLayers, setActiveLayers, filters, 
           </div>
         </>}
         <div key={walking ? "walk" : surface?.id ?? "off"} className="readings">
-          {!walking && surface?.id === "heat" && <RiskKey slice={slice} />}
+          {map && support && <SupportLayer map={map.getMap()} sites={support} selection={selectedSites}
+            onSelect={setSelectedSites} fix={position.fix} onRoute={site => {
+              map.routeManager.show(site);
+              toggle("routes");
+            }} />}
+          {!walking && !inspecting && surface?.id === "heat" && <RiskKey slice={slice} />}
           {!walking && !surface && !activeLayers.size && <p className="status-line">Escolha uma camada para explorar o mapa.</p>}
-          <MapDetails notices={notices} fix={position.fix} map={map} />
-          {!walking && surface?.id === "heat" && <p className="map-hint">
+          {!inspecting && <MapDetails notices={notices} fix={position.fix} map={map} />}
+          {!walking && !support && surface?.id === "heat" && <p className="map-hint">
             Toque no mapa para consultar a concentração de BOs de celulares da SSP-SP perto de um ponto.
           </p>}
         </div>
       </div>
-      {!walking && <div className="route-action">
+      {!walking && !inspecting && <div className="route-action">
         <button className="primary-action" aria-label="Traçar rota" onClick={() => toggle("routes")}>
           <Route size={21} /> Traçar rota <ArrowRight size={20} />
         </button>

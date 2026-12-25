@@ -19,16 +19,25 @@ export class RouteManager {
         this.layer = L.layerGroup();
         this.renderer = L.svg({ padding: 0.2 });
         this.points = [];
+        this.destinationName = null;
         this.onResize = () => this.fitVisibleRoute();
     }
 
-    show() {
-        if (this.visible) return;
-        this.visible = true;
+    show(destination) {
+        const hasDestination = Number.isFinite(destination?.lat) && Math.abs(destination.lat) <= 90 &&
+            Number.isFinite(destination.lng) && Math.abs(destination.lng) <= 180;
+        if (this.visible && !hasDestination) return;
+        if (!this.visible) {
+            this.visible = true;
+            this.layer.addTo(this.map);
+            this.map.on('resize', this.onResize);
+        }
         this.map.closePopup();
-        this.layer.addTo(this.map);
-        this.map.on('resize', this.onResize);
-        this.render();
+        if (hasDestination) {
+            this.destinationName = String(destination.name ?? '').trim() || 'Destino';
+            this.points = [L.latLng(destination.lat, destination.lng)];
+            this.reset(1);
+        } else this.render();
     }
 
     hide() {
@@ -47,7 +56,10 @@ export class RouteManager {
         this.controller = null;
         this.result = null;
         this.active = 0;
-        this.points = this.points.slice(0, keep);
+        // Keep points in travel order. When B came from a place, the last
+        // selection to undo is A, not B.
+        if (!keep) this.destinationName = null;
+        this.points = this.destinationName ? this.points.slice(-keep) : this.points.slice(0, keep);
         this.render();
     }
 
@@ -55,16 +67,18 @@ export class RouteManager {
         if (!this.visible || this.points.length === 2) return;
         const point = L.latLng(lat, lng);
         if (this.points.length && point.distanceTo(this.points[0]) < 15) {
-            this.render('Marque o destino a pelo menos 15 m da saída.');
+            this.render(this.destinationName ? 'Marque a saída a pelo menos 15 m do destino.' :
+                'Marque o destino a pelo menos 15 m da saída.');
             return;
         }
-        this.points.push(point);
+        if (this.destinationName) this.points.unshift(point);
+        else this.points.push(point);
         this.render();
     }
 
     fitVisibleRoute() {
         cancelAnimationFrame(this.fitFrame);
-        if (!this.visible || this.points.length !== 2) return;
+        if (!this.visible || (this.points.length !== 2 && !this.destinationName)) return;
         // React has to lay out the panel before Leaflet can measure the
         // portion of the viewport that remains visible between the controls.
         this.fitFrame = requestAnimationFrame(() => {
@@ -86,9 +100,10 @@ export class RouteManager {
         this.layer.clearLayers();
         this.map.getContainer().classList.toggle('picking-walk', this.visible && this.points.length < 2);
         if (!this.visible) return;
+        const onlyDestination = this.destinationName && this.points.length === 1;
         this.points.forEach((point, i) => L.marker(point, {
             interactive: false, zIndexOffset: 1200,
-            icon: L.divIcon({ className: 'walk-point', html: i ? 'B' : 'A', iconSize: [26, 26] }),
+            icon: L.divIcon({ className: 'walk-point', html: i || onlyDestination ? 'B' : 'A', iconSize: [26, 26] }),
         }).addTo(this.layer));
         if (this.result) {
             const { options } = this.result;
@@ -101,7 +116,7 @@ export class RouteManager {
             L.polyline(options[this.active].path, { color: '#8eeaff', weight: 5, opacity: 1,
                 interactive: false, className: 'walking-route', renderer: this.renderer }).addTo(this.layer);
         }
-        this.notify('routes', { selected: this.points.length, busy: !!this.controller,
+        this.notify('routes', { selected: this.points.length, destination: this.destinationName, busy: !!this.controller,
             result: this.result, active: this.active, error });
     }
 

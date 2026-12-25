@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import type { Place, SupportPoint } from "../support";
 import { type MapFix } from "../nativeMap";
 import { CrimeMap } from "../../map/CrimeMap.js";
 
@@ -9,14 +10,14 @@ interface RealMapProps {
   activeTypes: Set<string>;
   activeLayers: Set<string>;
   activeTimes: Set<string>;
-  blockedSafePoints?: Set<string>;
-  customSafePoints?: any[];
-  customRiskAreas?: any[];
+  blockedSafePoints: Set<string>;
+  customSafePoints: SupportPoint[];
+  customRiskAreas: Place[];
 }
 
 export function RealMap({ 
   activeTypes, activeLayers, activeTimes, position, onReady, onNotice,
-  blockedSafePoints = new Set(), customSafePoints = [], customRiskAreas = []
+  blockedSafePoints, customSafePoints, customRiskAreas
 }: RealMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const crimeMapRef = useRef<CrimeMap | null>(null);
@@ -36,6 +37,13 @@ export function RealMap({
       }
     };
   }, [onReady, onNotice]);
+
+  useEffect(() => {
+    // The support legend changes the usable map height even without a window resize.
+    const observer = new ResizeObserver(() => crimeMapRef.current?.getMap()?.invalidateSize({ animate: false }));
+    observer.observe(mapContainerRef.current!);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => { crimeMapRef.current?.showPosition(position); }, [position]);
 

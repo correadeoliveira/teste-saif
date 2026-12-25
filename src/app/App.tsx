@@ -4,6 +4,7 @@ import Questionnaire from "./components/Questionnaire";
 import { SafePointsView, StatsView } from "./components/CitySections";
 import { MapWorkspace } from "./components/MapWorkspace";
 import { useMapZone } from "./components/MapLocation";
+import type { Place, SupportPoint } from "./support";
 import { useMapFilters } from "./MapFilters";
 import { supportPoints } from "../map/city.js";
 import { embedded, sendToApp } from "./nativeMap";
@@ -15,7 +16,6 @@ const tabs = [
   { id: "stats", icon: ChartNoAxesColumn, label: "Dados" },
 ] as const;
 type Tab = (typeof tabs)[number]["id"];
-type LocalPoint = { name: string; lat: number; lng: number };
 
 const clock = new Intl.DateTimeFormat("pt-BR", { timeStyle: "short", timeZone: "America/Sao_Paulo" });
 
@@ -42,8 +42,8 @@ export default function App() {
   const [tab, setTab] = useState<Tab>("mapa");
   const [layers, setLayers] = useState(new Set(["heat"]));
   const [blocked, setBlocked] = useState(new Set<string>());
-  const [places, setPlaces] = useState<(LocalPoint & { type: string })[]>([]);
-  const [areas, setAreas] = useState<LocalPoint[]>([]);
+  const [places, setPlaces] = useState<SupportPoint[]>([]);
+  const [areas, setAreas] = useState<Place[]>([]);
   const points = useMemo(() => [...supportPoints, ...places], [places]);
 
   useEffect(() => {

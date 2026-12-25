@@ -47,6 +47,7 @@ export class CrimeMap {
     }
 
     showCity() {
+        this.map.fire('navigate');
         this.map.fitBounds(CITY_BOUNDS, {
             paddingTopLeft: [14, 95], paddingBottomRight: [14, 118], animate: false,
         });
@@ -55,7 +56,10 @@ export class CrimeMap {
     showDistrict(name) {
         const district = neighborhoods.find(d => d.name === name);
         if (!district) return this.showCity();
-        this.map.setView(district.center, 14, { animate: false });
+        this.map.fire('navigate');
+        // Leave room for nearby services between the toolbar and the support legend.
+        const compactSupport = this.markerManager.visible && this.map.getSize().y < 390;
+        this.map.setView(district.center, compactSupport ? 13 : 14, { animate: false });
     }
 
     showPosition(fix) {
@@ -73,7 +77,10 @@ export class CrimeMap {
             title: 'Sua posição', zIndexOffset: 1000, interactive: false,
             icon: L.divIcon({ className: 'saifen-position', iconSize: [18, 18] }),
         }).addTo(layer);
-        if (fix.center) this.map.setView(center, Math.max(15, this.map.getZoom()), { animate: false });
+        if (fix.center) {
+            this.map.fire('navigate');
+            this.map.setView(center, Math.max(15, this.map.getZoom()), { animate: false });
+        }
     }
 
     getMap() { return this.map; }

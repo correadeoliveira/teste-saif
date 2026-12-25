@@ -256,8 +256,102 @@ def exercise(browser):
     assert key["y"] + key["height"] <= 458
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     expect(page.locator(".leaflet-popup-content")).to_have_count(0)
+    exercise_support(page)
     assert not errors, errors
     page.close()
+
+
+def exercise_support(page):
+    # Novo documento para voltar à visão panorâmica sem compartilhar a rota anterior.
+    page.set_viewport_size({"width": 390, "height": 650})
+    page.reload()
+    expect(page.locator('[data-heatmap-source="real"]')).to_be_visible()
+    outbound = []
+
+    def observe(request):
+        if request.resource_type in ("fetch", "xhr", "ping"):
+            outbound.append(request.url)
+
+    page.on("request", observe)
+
+    def button(name):
+        return page.get_by_role("button", name=name, exact=True)
+
+    def accessible_pin(pins):
+        # Os controles cobrem parte do mapa. Procure um alvo com o centro livre para toque.
+        expect(pins.first).to_be_attached()
+        index = pins.evaluate_all("""pins => pins.findIndex(pin => {
+            const box = pin.getBoundingClientRect();
+            return pin.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+        })""")
+        assert index >= 0, f"Nenhum marcador acessível para {pins}"
+        return pins.nth(index)
+
+    area = page.locator("#map")
+    support = button("Pontos de apoio")
+    support.tap()
+    expect(support).to_have_attribute("aria-pressed", "true")
+    group = accessible_pin(page.locator(".support-pin[data-count]"))
+    size = int(group.get_attribute("data-count"))
+    assert size > 1
+    group.tap()
+    choices = page.get_by_role("region", name="Locais agrupados").locator(".support-choice")
+    expect(choices).to_have_count(size)
+    choices.first.tap()
+    details = page.get_by_role("region", name="Detalhes do local")
+    expect(details).to_contain_text("GeoSampa")
+    expect(details).to_contain_text("Horário não verificado")
+    expect(area).to_be_visible()
+    button("Fechar detalhes").tap()
+    expect(details).to_be_hidden()
+    expect(support).to_have_attribute("aria-pressed", "true")
+
+    page.get_by_label("Ir para distrito", exact=True).select_option("SÉ")
+    expect(page.locator(".district-picker .truncate")).to_have_text("SÉ")
+    filters = page.locator('[data-info="safe"]')
+    police = page.locator('.support-pin[data-kind="delegacia"]:not([data-count])')
+    urgent = page.locator('.support-pin[data-kind="urgencia"]:not([data-count])')
+    for label, shown, hidden in (("Só delegacias", police, urgent), ("Só urgências", urgent, police)):
+        control = filters.get_by_role("button", name=label, exact=True)
+        control.tap()
+        expect(control).to_have_attribute("aria-pressed", "true")
+        expect(shown.first).to_be_visible()
+        expect(hidden).to_have_count(0)
+    filters.get_by_role("button", name="Todos os pontos", exact=True).tap()
+
+    def inspect_pin(pins, kind):
+        pin = accessible_pin(pins)
+        expect(pin).to_have_attribute("aria-pressed", "false")
+        label = pin.get_attribute("aria-label")
+        assert label.startswith(kind + " · ")
+        pin.tap()
+        expect(pin).to_have_attribute("aria-pressed", "true")
+        expect(details).to_be_visible()
+        return label.removeprefix(kind + " · ")
+
+    inspect_pin(police, "Delegacia")
+    button("Fechar detalhes").tap()
+    expect(page.locator('.support-pin[aria-pressed="true"]')).to_have_count(0)
+    destination = inspect_pin(urgent, "Urgência")
+
+    # B já foi escolhido. Só uma ação explícita em "Calcular a pé" pode enviar coordenadas.
+    button("Traçar rota até aqui").tap()
+    expect(details).to_be_hidden()
+    expect(page.locator(".walk-destination")).to_have_text("B · " + destination)
+    pins = page.locator(".walk-point")
+    expect(pins).to_have_text(["B"])
+    expect(button("Calcular a pé")).to_be_hidden()
+    area.tap(position={"x": 90, "y": 210})
+    expect(pins).to_have_text(["A", "B"])
+    expect(button("Calcular a pé")).to_be_visible()
+    button("Desfazer").tap()
+    expect(pins).to_have_text(["B"])
+    expect(page.locator(".walk-destination")).to_have_text("B · " + destination)
+    button("Fechar rota").tap()
+    expect(pins).to_have_count(0)
+    expect(area).to_be_visible()
+    assert page.evaluate("nativeMessages") == ["ready"]
+    assert not outbound, outbound
 
 
 if __name__ == "__main__":
