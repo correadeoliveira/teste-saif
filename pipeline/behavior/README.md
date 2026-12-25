@@ -10,14 +10,25 @@ make collect            # valida e importa os pares JSONL + manifesto
 python -m behavior_pipeline train-motion --demo --bundle
 ```
 
-## Análise stateless
+## Movimento ao vivo e modelo da CLI
 
-O uso habitual coletado em **TEST SENSORS → COLETAR USO HABITUAL** recebe o
+A análise automática usa uma [referência estatística local](../../mobile/src/services/motionReference.ts)
+independente do modelo da CLI. Em repouso e em movimento, o app acumula
+histogramas de aceleração dinâmica, variação da magnitude, jerk, periodicidade
+e giro quando disponível. Com 15 janelas distintas por situação, compara o
+sinal à mediana e à dispersão interquartil dos histogramas anteriores.
+A distância é experimental e não representa probabilidade de identidade.
+A cada 240 observações acumuladas numa situação, as contagens são reduzidas
+pela metade. O resumo não contém sessões e não é entrada para treino.
+
+## Modelo global e coletas opcionais
+
+O uso habitual coletado em **GRAVAR E EXPORTAR → COLETAR USO HABITUAL** recebe o
 rótulo `normal_presumed`. Uma coleta revisada pode receber `normal_reviewed`.
 Use `atypical` para exemplos de desvio destinados à avaliação. O treinamento
-separa participantes entre treino, calibração e teste. A sessão de análise
-no app usa apenas a captura em andamento. A decisão independe de cadastro
-ou de um histórico pessoal.
+separa participantes entre treino, calibração e teste. A simulação e o diagnóstico
+usam o modelo global sem acessar o histórico pessoal. O treino deste
+artefato ocorre somente na CLI.
 
 O modelo 2.0 calcula média, desvio padrão e RMS das diferenças sucessivas da
 magnitude da aceleração. Para perceber movimento com magnitude constante,
@@ -45,12 +56,12 @@ giroscópio só é associada se tiver até 60 ms de idade. Atrasos e ausência
 de giroscópio aparecem como dados ausentes em `gyro_age_ms`.
 
 No Android, a build própria inclui `HIGH_SAMPLING_RATE_SENSORS` para o
-`expo-sensors` 57 selecionar o modo de aquisição rápido. O intervalo solicitado
+`expo-sensors` selecionar o modo de aquisição rápido. O intervalo solicitado
 é de 15 ms porque o filtro nativo exige um intervalo estritamente maior que
 o configurado. A taxa efetiva varia com o aparelho. A grade do modelo continua
 em 50 Hz. No iOS, o intervalo solicitado é de 20 ms.
 
-**TEST SENSORS** permite rever, exportar e excluir coletas experimentais.
+**GRAVAR E EXPORTAR** permite rever, exportar e excluir coletas experimentais.
 Nas novas capturas, `expires_at` marca 30 dias após o fim da coleta. Ao abrir
 a tela, o app remove os pares vencidos. Arquivos órfãos e manifestos temporários de
 gravações interrompidas são removidos após 30 dias desde a última modificação.
@@ -76,7 +87,7 @@ mesmo pseudônimo e ID de sessão. Repetir a importação do mesmo par é seguro
 
 ### Importar uma coleta rotulada
 
-Em **TEST SENSORS**, exporte o JSONL e o manifesto da mesma sessão. Separe
+Em **GRAVAR E EXPORTAR**, exporte o JSONL e o manifesto da mesma sessão. Separe
 as exportações por participante, condição da coleta e tipo de movimento.
 Use o mesmo pseudônimo para a mesma pessoa em todos os aparelhos usados
 no estudo. O identificador serve à divisão offline da avaliação. A opção

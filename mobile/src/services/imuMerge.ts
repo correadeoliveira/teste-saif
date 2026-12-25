@@ -1,7 +1,7 @@
 import type { ImuSample, Vec3T } from "./types";
 import { MAX_GYRO_AGE_MS, STANDARD_GRAVITY, UPDATE_INTERVAL_MS } from "./types";
 
-// Expo 57 Android forwards a sample only when elapsed > interval. Leave
+// On Android, expo-sensors forwards a sample only when elapsed > interval. Leave
 // room for a 60 Hz sensor clock and resample to the model rate afterwards.
 export function sensorIntervalMs(platform: string): number {
     return platform === "android" ? 15 : UPDATE_INTERVAL_MS;

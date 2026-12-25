@@ -58,7 +58,7 @@ export function useSensorStream(opts?: {
         startedAt.current = performance.now();
         setElapsedMs(0);
         try {
-            const cleanup = await startSensorStream((sample) => {
+            const cleanup = startSensorStream((sample) => {
                 if (generation.current === id) buffer.current.push(sample);
             }, avail.gyro);
             if (generation.current !== id) {

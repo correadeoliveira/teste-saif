@@ -16,7 +16,7 @@
         "NSLocationWhenInUseUsageDescription": "Saifen usa sua localização para mostrar o heatmap de risco da sua região e alertá-lo sobre zonas críticas próximas.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "Saifen pode monitorar em background para alertá-lo ao entrar em uma zona crítica.",
         "NSLocationAlwaysUsageDescription": "Saifen monitora a localização em background para alertar ao entrar em uma zona crítica.",
-        "NSMotionUsageDescription": "Saifen usa o acelerômetro e, se disponível, o giroscópio para analisar o movimento no aparelho e gravar as coletas que você iniciar.",
+        "NSMotionUsageDescription": "O SAIFEN usa o movimento para reconhecer seu padrão neste iPhone. Se você ativar a coleta em segundo plano, o iOS registra o acelerômetro enquanto você usa outros apps e pode manter as leituras por até 3 dias.",
         "UIBackgroundModes": [
           "location"
         ]
@@ -61,6 +61,7 @@
           "enableBackgroundRemoteNotifications": false
         }
       ],
+      "expo-background-task",
       "expo-asset",
       [
         "expo-splash-screen",
