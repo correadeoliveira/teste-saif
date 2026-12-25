@@ -2,6 +2,7 @@ import type { CompositeNavigationProp, NavigatorScreenParams } from "@react-navi
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
+import type { PersonalResult } from "../services/motionReference";
 import type { MotionResult } from "../services/motion";
 
 export type SensorsStackParamList = {
@@ -9,12 +10,12 @@ export type SensorsStackParamList = {
     SensorTest: undefined;
     Collecting: undefined;
     Verification: undefined;
-    Result: { result: MotionResult; simulated: boolean };
+    Result: { result: MotionResult; simulated: true } | { result: PersonalResult; simulated: false };
     Debug: undefined;
 };
 
 export type RootTabParamList = {
-    Map: undefined;
+    Map: { section: "mapa" | "pontos" | "stats" } | undefined;
     Sensors: NavigatorScreenParams<SensorsStackParamList> | undefined;
 };
 

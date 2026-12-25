@@ -2,15 +2,21 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { env, getSupabaseClient, withNetworkTimeout } from "./supabase";
 import { logOperation } from "./telemetry";
+import { kdeCuts, type ZoneCuts } from "./zone";
 
 export type HeatPoint = [lat: number, lng: number, weight: number];
 
 type CrimeType = "all" | "furto" | "roubo" | "outros";
 type DataSource = "supabase" | "static";
-type CachedHeatmap = { origin: DataSource; points: HeatPoint[] };
+type HeatmapMeta = {
+    crime_type?: string; period?: string; generator?: string;
+    name?: string; weight?: string; municipality_ibge?: string | null;
+};
+type HotspotGrid = { points: HeatPoint[]; weight?: "relative_kde"; cuts?: ZoneCuts };
+type CachedHeatmap = HotspotGrid & { origin: DataSource };
 
 export type HeatmapPayload = {
-    source: DataSource | "cache" | "fallback";
+    source: DataSource | "cache" | "unavailable";
     origin?: DataSource;
     crimeType: CrimeType;
     count: number;
@@ -19,14 +25,28 @@ export type HeatmapPayload = {
 
 const HOTSPOTS_KEY = "saifen.hotspots.v3";
 const pending = new Map<CrimeType, Promise<HeatmapPayload>>();
-let generalPoints: HeatPoint[] | undefined;
-const DEMO_POINTS: HeatPoint[] = [
-    [-23.5335, -46.6368, 1.0],
-    [-23.5503, -46.6340, 0.85],
-    [-23.5432, -46.6425, 0.72],
-    [-23.5616, -46.6558, 0.40],
-    [-23.5598, -46.6459, 0.55],
-];
+let generalGrid: HotspotGrid | undefined;
+let bundledGrid: HotspotGrid | undefined;
+
+function relativeGrid(points: HeatPoint[]): HotspotGrid {
+    return { points, weight: "relative_kde", cuts: kdeCuts(points) };
+}
+
+function staticGrid(points: HeatPoint[], meta: HeatmapMeta): HotspotGrid {
+    const relative = meta.generator === "saifen_pipeline" && meta.name === "kde"
+        && meta.weight === "relative_kde" && meta.municipality_ibge === "3550308"
+        && meta.crime_type === "all" && meta.period === "all";
+    return relative ? relativeGrid(points) : { points };
+}
+
+export function setBundledHeatmap(slice: {
+    meta?: HeatmapMeta; count?: number; points?: unknown;
+}) {
+    bundledGrid = slice?.meta?.generator === "saifen_pipeline" && slice.meta.crime_type === "all"
+        && (slice.meta.municipality_ibge == null || slice.meta.municipality_ibge === "3550308")
+        && slice.meta.period === "all" && validPoints(slice.points) && slice.count === slice.points.length
+        ? staticGrid(slice.points, slice.meta) : undefined;
+}
 
 function validPoints(points: unknown): points is HeatPoint[] {
     return Array.isArray(points) && points.length > 0 && points.every((point) =>
@@ -68,7 +88,7 @@ async function tryFromSupabase(crimeType: CrimeType): Promise<HeatPoint[] | null
     }
 }
 
-async function tryFromStatic(crimeType: CrimeType): Promise<HeatPoint[] | null> {
+async function tryFromStatic(crimeType: CrimeType): Promise<HotspotGrid | null> {
     const base = env.SHARED_BASE?.replace(/\/$/, "");
     if (!base) return null;
     const suffix = crimeType === "all" ? "" : `__${crimeType}`;
@@ -78,18 +98,21 @@ async function tryFromStatic(crimeType: CrimeType): Promise<HeatPoint[] | null> 
             if (!res.ok) return null;
             const { meta, points, count } = await res.json();
             return meta?.crime_type === crimeType && meta?.period === "all"
-                && validPoints(points) && points.length === count ? points : null;
+                && (meta.municipality_ibge == null || meta.municipality_ibge === "3550308")
+                && validPoints(points) && points.length === count ? staticGrid(points, meta) : null;
         });
     } catch {
         return null;
     }
 }
 
-async function persistHotspots(crimeType: CrimeType, origin: DataSource, points: HeatPoint[]) {
-    if (crimeType === "all") generalPoints = points;
+async function persistHotspots(crimeType: CrimeType, origin: DataSource, grid: HotspotGrid) {
+    if (crimeType === "all") generalGrid = grid;
     try {
         // Rank truncation erased entire neighborhoods from offline alerts.
-        await AsyncStorage.setItem(`${HOTSPOTS_KEY}.${crimeType}`, JSON.stringify({ origin, points }));
+        await AsyncStorage.setItem(`${HOTSPOTS_KEY}.${crimeType}`, JSON.stringify({
+            origin, points: grid.points, weight: grid.weight,
+        }));
     } catch {
         logOperation("heatmap_cache", "error");
     }
@@ -101,7 +124,9 @@ async function loadCachedHeatmap(crimeType: CrimeType): Promise<CachedHeatmap | 
         if (!raw) return null;
         const data = JSON.parse(raw);
         if ((data?.origin === "supabase" || data?.origin === "static") && validPoints(data.points)) {
-            return data;
+            // Never trust persisted thresholds. Old v3 entries have no declared weight.
+            const relative = crimeType === "all" && data.origin === "static" && data.weight === "relative_kde";
+            return { origin: data.origin, ...(relative ? relativeGrid(data.points) : { points: data.points }) };
         }
     } catch {
         logOperation("heatmap_cache", "error");
@@ -109,12 +134,18 @@ async function loadCachedHeatmap(crimeType: CrimeType): Promise<CachedHeatmap | 
     return null;
 }
 
-export async function loadCachedHotspots(): Promise<HeatPoint[]> {
-    if (generalPoints) return generalPoints;
+export async function loadZoneGrid(): Promise<HotspotGrid> {
+    // Offline GPS and the WebView must use the same release even after an app update.
+    if (bundledGrid?.weight === "relative_kde") return bundledGrid;
+    if (generalGrid) return generalGrid;
     const cached = await loadCachedHeatmap("all");
-    if (cached) generalPoints ??= cached.points;
-    if (!generalPoints) await pending.get("all");
-    return generalPoints ?? [];
+    if (cached) generalGrid ??= cached;
+    if (!generalGrid) await pending.get("all");
+    return generalGrid ?? bundledGrid ?? { points: [] };
+}
+
+export async function loadCachedHotspots(): Promise<HeatPoint[]> {
+    return (await loadZoneGrid()).points;
 }
 
 export function loadHeatmap(crimeType: CrimeType = "all"): Promise<HeatmapPayload> {
@@ -128,22 +159,29 @@ export function loadHeatmap(crimeType: CrimeType = "all"): Promise<HeatmapPayloa
 async function fetchHeatmap(crimeType: CrimeType): Promise<HeatmapPayload> {
     const started = Date.now();
     const remote = await tryFromSupabase(crimeType);
-    const current = remote ?? await tryFromStatic(crimeType);
+    const current = remote ? { points: remote } : await tryFromStatic(crimeType);
     if (current) {
         const source = remote ? "supabase" : "static";
         await persistHotspots(crimeType, source, current);
-        logOperation("heatmap_load", "ok", { source, count: current.length, durationMs: Date.now() - started });
-        return { source, crimeType, count: current.length, points: current };
+        logOperation("heatmap_load", "ok", { source, count: current.points.length, durationMs: Date.now() - started });
+        return { source, crimeType, count: current.points.length, points: current.points };
     }
 
-    const cached = await loadCachedHeatmap(crimeType);
-    if (crimeType === "all") generalPoints = cached?.points;
-    const points = cached?.points ?? DEMO_POINTS;
-    logOperation("heatmap_load", "fallback", {
-        source: cached ? "cache" : "demo", count: points.length, durationMs: Date.now() - started,
+    const cached = crimeType === "all" && bundledGrid?.weight === "relative_kde"
+        ? null : await loadCachedHeatmap(crimeType);
+    if (crimeType === "all") generalGrid = cached ?? undefined;
+    if (!cached && crimeType === "all" && bundledGrid) {
+        logOperation("heatmap_load", "fallback", {
+            source: "static", count: bundledGrid.points.length, durationMs: Date.now() - started,
+        });
+        return { source: "static", crimeType, count: bundledGrid.points.length, points: bundledGrid.points };
+    }
+    const points = cached?.points ?? [];
+    logOperation("heatmap_load", cached ? "fallback" : "unavailable", {
+        source: cached ? "cache" : "unknown", count: points.length, durationMs: Date.now() - started,
     });
     return {
-        source: cached ? "cache" : "fallback", origin: cached?.origin,
+        source: cached ? "cache" : "unavailable", origin: cached?.origin,
         crimeType, count: points.length, points,
     };
 }

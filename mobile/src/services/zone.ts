@@ -38,6 +38,31 @@ export function classifyZone(nearbyCount: number, maxDensity: number): ZoneLevel
     return "low";
 }
 
+export type ZoneCuts = { p70: number; p90: number; p97: number };
+
+// Same interpolation as shared/web/risk.js. Compute once per validated general slice,
+// never on the points near a GPS fix. The SQL RPC keeps its own absolute thresholds.
+export function kdeCuts(points: HeatPoint[]): ZoneCuts | undefined {
+    const sorted = points.map((point) => point[2]).sort((a, b) => a - b);
+    const quantile = (fraction: number) => {
+        const pos = (sorted.length - 1) * fraction;
+        const lo = Math.floor(pos);
+        return sorted[lo] + (sorted[Math.ceil(pos)] - sorted[lo]) * (pos - lo);
+    };
+    const [p70, p90, p97] = [0.70, 0.90, 0.97].map(quantile);
+    // A flat distribution must not turn every point into a critical notification.
+    return p70 > 0 && p70 < p90 && p90 < p97 ? { p70, p90, p97 } : undefined;
+}
+
+export function classifyHotspotDensity(density: number | null, cuts?: ZoneCuts): ZoneSnapshot["level"] {
+    if (density === null) return "unknown";
+    if (!cuts) return classifyZone(0, density);
+    if (density >= cuts.p97) return "critical";
+    if (density >= cuts.p90) return "high";
+    if (density >= cuts.p70) return "medium";
+    return "low";
+}
+
 /** Hotspots KDE: densidade máxima num raio (fallback offline). */
 export function densityFromHotspots(
     lat: number,
@@ -58,10 +83,10 @@ export function densityFromHotspots(
 export function classifyFromHotspots(
     lat: number,
     lng: number,
-    points: HeatPoint[]
+    points: HeatPoint[],
+    cuts?: ZoneCuts
 ): ZoneSnapshot["level"] {
-    const density = densityFromHotspots(lat, lng, points);
-    return density === null ? "unknown" : classifyZone(0, density);
+    return classifyHotspotDensity(densityFromHotspots(lat, lng, points), cuts);
 }
 
 export function shouldNotifyCritical(

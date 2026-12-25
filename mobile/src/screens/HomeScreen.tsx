@@ -1,8 +1,9 @@
 import React from "react";
-import { Text, View } from "react-native";
+import { ScrollView, Text } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 
 import { CrtButton, screenStyles } from "../components/Crt";
+import { LiveMotion } from "../components/LiveMotion";
 import type { SensorsNav } from "../navigation/types";
 
 type Nav = SensorsNav<"SensorsHome">;
@@ -10,14 +11,12 @@ type Nav = SensorsNav<"SensorsHome">;
 export function HomeScreen() {
     const nav = useNavigation<Nav>();
     return (
-        <View style={screenStyles.root}>
-            <Text style={screenStyles.title}>SAIFEN · SENSORES</Text>
-            <Text style={screenStyles.body}>
-                Análise local do movimento do aparelho.
-            </Text>
-            <CrtButton label="ANALISAR MOVIMENTO" onPress={() => nav.navigate("Verification")} />
-            <CrtButton label="TEST SENSORS" onPress={() => nav.navigate("SensorTest")} />
-            <CrtButton label="DEBUG" onPress={() => nav.navigate("Debug")} />
-        </View>
+        <ScrollView style={screenStyles.root} contentContainerStyle={screenStyles.content} contentInsetAdjustmentBehavior="automatic">
+            <LiveMotion />
+            <Text style={screenStyles.title}>FERRAMENTAS</Text>
+            <CrtButton label="ANALISAR 10 SEGUNDOS" onPress={() => nav.navigate("Verification")} />
+            <CrtButton label="GRAVAR E EXPORTAR" onPress={() => nav.navigate("SensorTest")} />
+            <CrtButton label="DIAGNÓSTICO" onPress={() => nav.navigate("Debug")} />
+        </ScrollView>
     );
 }

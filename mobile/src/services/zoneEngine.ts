@@ -1,11 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-import { loadCachedHotspots } from "./heatmap";
+import { loadZoneGrid } from "./heatmap";
 import { usableFix, type Coords } from "./location";
 import { notifyCriticalZone } from "./notifications";
 import { getSupabaseClient, withNetworkTimeout } from "./supabase";
 import { logOperation } from "./telemetry";
 import {
+    classifyHotspotDensity,
     classifyZone,
     densityFromHotspots,
     shouldNotifyCritical,
@@ -88,10 +89,10 @@ export async function evaluateCoords(lat: number, lng: number, timestamp = Date.
         /* The verified cache can still provide a density estimate. */
     }
 
-    const points = await loadCachedHotspots();
+    const { points, cuts } = await loadZoneGrid();
     const maxDensity = densityFromHotspots(lat, lng, points);
     return {
-        level: maxDensity === null ? "unknown" : classifyZone(0, maxDensity),
+        level: classifyHotspotDensity(maxDensity, cuts),
         source: maxDensity === null ? "unknown" : "hotspots",
         nearbyCount: 0,
         maxDensity: maxDensity ?? 0,

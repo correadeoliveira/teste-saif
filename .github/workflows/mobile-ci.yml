@@ -4,6 +4,15 @@ on:
   push:
     paths: &paths
       - "mobile/**"
+      - "src/**"
+      - "tools/build-mobile-map.mjs"
+      - "tools/public-files.mjs"
+      - "shared/web/**"
+      - "shared/mobility/**"
+      - "shared/heatmaps/**"
+      - "shared/summary.json"
+      - "shared/current_run.json"
+      - "package*.json"
       - "shared/behavior/**"
       - "shared/schema/behavior_model.schema.json"
       - ".github/workflows/mobile-ci.yml"
@@ -14,6 +23,27 @@ permissions:
   contents: read
 
 jobs:
+  core-motion:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Typecheck Core Motion against the iOS SDK
+        run: |
+          xcrun swiftc -typecheck -target arm64-apple-ios16.4-simulator \
+            -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
+            modules/saifen-motion/ios/Motion{Windows,Recorder}.swift
+      - name: Compare native and live motion features
+        run: npm run test:motion-native
+
   typecheck:
     runs-on: ubuntu-latest
     defaults:
@@ -26,7 +56,13 @@ jobs:
         with:
           node-version: "22"
           cache: "npm"
-          cache-dependency-path: mobile/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
+
+      - name: Install embedded map dependencies
+        working-directory: .
+        run: npm ci --no-audit --no-fund
 
       - name: Install
         run: npm ci --no-audit --no-fund
@@ -44,6 +80,6 @@ jobs:
         run: npm run lint
 
       - name: Expo doctor
-        run: npx --yes expo-doctor@1.20.4
+        run: npx --yes expo-doctor@1.21.9
       - name: Verify native bundles
         run: npx expo export --platform ios --platform android --output-dir "$RUNNER_TEMP/saifen-expo"

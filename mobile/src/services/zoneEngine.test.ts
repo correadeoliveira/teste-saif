@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
+import inventory from "../../../shared/heatmaps/heatmap_points.json";
+import { computeRiskScale, riskBand } from "../../../src/map/riskScale.js";
 import { resetSupabaseMock, setRpcHandler } from "../../test/preload-mocks";
 import { setExpoGo } from "../../test/shims/expo-go.cjs";
 import { resetMock, setMock } from "../../test/shims/expo-location.cjs";
 import { scheduled, setStatus } from "../../test/shims/expo-notifications.cjs";
+import { loadZoneGrid, setBundledHeatmap } from "./heatmap";
+import { classifyHotspotDensity } from "./zone";
 import { evaluateCoords, getZoneSnapshot, handleLocationSample, subscribeZone } from "./zoneEngine";
 import { getMonitorMode, refreshMonitorPermissions, startZoneMonitor, stopZoneMonitor } from "./zoneMonitor";
 
@@ -73,6 +77,38 @@ test("ausência de cobertura da RPC ou do cache fica indisponível", async () =>
     assert.equal((await evaluateCoords(-23.55, -46.63)).level, "unknown");
     resetSupabaseMock();
     assert.equal((await evaluateCoords(-23.55, -46.63)).level, "unknown");
+});
+
+test("o KDE publicado classifica cada peso na mesma faixa do mapa e reutiliza os cortes", async (t) => {
+    t.after(() => setBundledHeatmap({}));
+    setBundledHeatmap(inventory);
+    const { points, cuts } = await loadZoneGrid();
+    assert.ok(cuts);
+    assert.equal((await loadZoneGrid()).cuts, cuts);
+    const scale = computeRiskScale(inventory.points);
+    const levels = ["low", "medium", "high", "critical"];
+    assert.equal(points.length, inventory.count);
+    for (const [, , weight] of points) {
+        assert.equal(classifyHotspotDensity(weight, cuts), levels[riskBand(weight, scale.cuts)]);
+    }
+});
+
+test("zona offline usa o máximo de 250 m com quantis globais, a RPC mantém o contrato SQL", async (t) => {
+    t.after(() => setBundledHeatmap({}));
+    const meta = { generator: "saifen_pipeline", crime_type: "all", period: "all",
+        name: "kde", weight: "relative_kde", municipality_ibge: "3550308" };
+    const points = Array.from({ length: 101 }, (_, i) => [-23.4 - i * 0.005, -46.67, i / 1000]);
+    setBundledHeatmap({ meta, points, count: points.length });
+    const [lat, lng] = points[97];
+    const local = await evaluateCoords(lat + 0.001, lng);
+    assert.equal(local.source, "hotspots");
+    assert.equal(local.maxDensity, 0.097);
+    assert.equal(local.level, "critical");
+    assert.equal((await evaluateCoords(0, 0)).level, "unknown");
+    setRpcHandler(async () => ({ data: { nearby_count: 0, max_density: 0.097, level: "low" } }));
+    const remote = await evaluateCoords(lat, lng);
+    assert.equal(remote.source, "supabase");
+    assert.equal(remote.level, "low");
 });
 
 test("resposta lenta e GPS antigo não revertem o HUD nem duplicam alertas", async () => {

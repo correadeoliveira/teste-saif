@@ -19,7 +19,7 @@ function describeResult(result: PanicResult): string {
     return "O SAIFEN recusou o relato. Confira os dados e tente novamente.";
 }
 
-export function PanicButton() {
+export function PanicButton({ inline = false }: { inline?: boolean }) {
     const [open, setOpen] = useState(false);
     const [crimeType, setCrimeType] = useState<CrimeType>("outros");
     const [busy, setBusy] = useState(false);
@@ -55,7 +55,7 @@ export function PanicButton() {
         <>
             <Pressable
                 onPress={() => setOpen(true)}
-                style={({ pressed }) => [styles.fab, pressed && styles.fabPressed]}
+                style={({ pressed }) => [styles.fab, inline && styles.inline, pressed && styles.fabPressed]}
                 accessibilityLabel="Registrar ocorrência no SAIFEN"
             >
                 <Text style={styles.fabText}>PÂNICO</Text>
@@ -114,6 +114,7 @@ const styles = StyleSheet.create({
         minWidth: 96,
         alignItems: "center",
     },
+    inline: { position: "relative", right: 0, bottom: 0 },
     fabPressed: { backgroundColor: "rgba(255,84,84,0.18)" },
     fabText: {
         color: colors.danger,

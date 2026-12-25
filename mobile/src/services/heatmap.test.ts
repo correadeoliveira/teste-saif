@@ -3,10 +3,44 @@ import test from "node:test";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { resetMemory, resetSupabaseMock, setRpcHandler } from "../../test/preload-mocks";
-import { loadCachedHotspots, loadHeatmap } from "./heatmap";
+import { loadCachedHotspots, loadHeatmap, loadZoneGrid, setBundledHeatmap } from "./heatmap";
 import { classifyFromHotspots } from "./zone";
 
-test("heatmap usa RPC, estático, cache com origem e demonstração nessa ordem", async (t) => {
+test("primeira abertura offline usa só a fatia geral do pipeline para a zona", async (t) => {
+    t.after(() => { setBundledHeatmap({}); resetMemory(); });
+    t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+    const meta = { generator: "saifen_pipeline", crime_type: "all", period: "all" };
+    const slice = { meta, count: 1, points: [[-23.55, -46.63, 0.9]] };
+    for (const invalid of [{ ...slice, count: 2 }, { ...slice, points: [[-111, 5, 0.9]] },
+        { ...slice, meta: { ...meta, period: "noite" } }, { ...slice, meta: { ...meta, generator: "demo" } },
+        { ...slice, meta: { ...meta, municipality_ibge: "3304557" } }]) {
+        setBundledHeatmap(invalid);
+        assert.deepEqual(await loadCachedHotspots(), []);
+    }
+    setBundledHeatmap(slice);
+    assert.deepEqual(await loadCachedHotspots(), slice.points);
+    assert.equal((await loadHeatmap()).source, "static");
+    assert.equal((await loadHeatmap("furto")).source, "unavailable");
+});
+
+test("a fatia municipal embarcada substitui o cache v3 anterior mesmo antes da carga inicial", async (t) => {
+    t.after(() => { setBundledHeatmap({}); resetMemory(); });
+    t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+    const old = { origin: "static", points: [[-23.55, -46.63, 1]] };
+    await AsyncStorage.setItem("saifen.hotspots.v3.all", JSON.stringify(old));
+    assert.deepEqual(await loadCachedHotspots(), old.points);
+    const meta = { generator: "saifen_pipeline", crime_type: "all", period: "all",
+        name: "kde", weight: "relative_kde", municipality_ibge: "3550308" };
+    const points = [[-23.75, -46.71, 0.02], [-23.55, -46.63, 0.02]];
+    setBundledHeatmap({ meta, points, count: points.length });
+    assert.deepEqual(await loadCachedHotspots(), points);
+    assert.equal((await loadZoneGrid()).cuts, undefined, "flat weights cannot trigger percentile alerts");
+    const loaded = await loadHeatmap();
+    assert.equal(loaded.source, "static");
+    assert.deepEqual(loaded.points, points);
+});
+
+test("heatmap usa RPC, estático e cache de origem verificada sem inventar pontos", async (t) => {
     const previous = { ...process.env };
     t.after(() => {
         for (const name of ["EXPO_PUBLIC_SUPABASE_URL", "EXPO_PUBLIC_SUPABASE_ANON_KEY", "EXPO_PUBLIC_SHARED_BASE"]) {
@@ -51,7 +85,9 @@ test("heatmap usa RPC, estático, cache com origem e demonstração nessa ordem"
 
     await AsyncStorage.setItem("saifen.hotspots.v3.all",
         JSON.stringify({ origin: "static", points: [[200, 0, 0.3]] }));
-    assert.equal((await loadHeatmap()).source, "fallback");
+    const missing = await loadHeatmap();
+    assert.equal(missing.source, "unavailable");
+    assert.deepEqual(missing.points, []);
     assert.deepEqual(await loadCachedHotspots(), []);
 });
 
@@ -87,4 +123,26 @@ test("reutiliza a carga concorrente e conserva pontos críticos fora dos primeir
     assert.equal(cached.length, points.length);
     assert.equal(classifyFromHotspots(-23.58, -46.66, cached), "critical");
     assert.equal(classifyFromHotspots(-23.5, -46.7, cached), "low");
+    assert.equal((await loadZoneGrid()).cuts, undefined);
+});
+
+test("o cache estático preserva a escala do KDE municipal e recalcula os quantis offline", async (t) => {
+    const previous = process.env.EXPO_PUBLIC_SHARED_BASE;
+    t.after(() => {
+        if (previous === undefined) delete process.env.EXPO_PUBLIC_SHARED_BASE;
+        else process.env.EXPO_PUBLIC_SHARED_BASE = previous;
+        resetMemory();
+    });
+    process.env.EXPO_PUBLIC_SHARED_BASE = "http://localhost/shared";
+    const meta = { generator: "saifen_pipeline", crime_type: "all", period: "all",
+        name: "kde", weight: "relative_kde", municipality_ibge: "3550308" };
+    const points = Array.from({ length: 101 }, (_, i) => [-23.4 - i * 0.005, -46.67, i / 1000]);
+    const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ meta, points, count: points.length }));
+    assert.equal((await loadHeatmap()).source, "static");
+    const key = "saifen.hotspots.v3.all";
+    const cached = JSON.parse((await AsyncStorage.getItem(key))!);
+    await AsyncStorage.setItem(key, JSON.stringify({ ...cached, cuts: { p70: 0, p90: 0, p97: 0 } }));
+    fetch.mock.mockImplementation(async () => new Response(null, { status: 503 }));
+    assert.equal((await loadHeatmap()).source, "cache");
+    assert.deepEqual((await loadZoneGrid()).cuts, { p70: 0.07, p90: 0.09, p97: 0.097 });
 });

@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MapView, { Heatmap, PROVIDER_DEFAULT } from "react-native-maps";
 
 import { PanicButton } from "../components/PanicButton";
+import { MotionLine } from "../components/LiveMotion";
 import { colors } from "../theme/colors";
 import { loadHeatmap, type HeatmapPayload } from "../services/heatmap";
 import { getMonitorMode, subscribeMonitorMode, type MonitorMode } from "../services/zoneMonitor";
@@ -74,7 +75,7 @@ export function MapScreen() {
             <View style={[styles.hud, { top: insets.top + 8 }]}>
                 <Text style={styles.hudTitle}>SAIFEN · MOBILE</Text>
                 <Text style={styles.hudLine}>
-                    {supportsNativeHeatmap ? "Heatmap" : "Base da zona"}: {heat?.source === "fallback" ? "demonstração" : heat?.source === "cache" ? `cache (${heat.origin})` : heat?.source ?? "…"} · {heat?.count ?? 0} pts
+                    {supportsNativeHeatmap ? "Heatmap" : "Base da zona"}: {heat?.source === "unavailable" ? "sem dados" : heat?.source === "cache" ? `cache (${heat.origin})` : heat?.source ?? "…"} · {heat?.count ?? 0} pts
                 </Text>
                 <Text style={styles.hudLine}>
                     GPS: {currentZone ? `${currentZone.lat.toFixed(4)} | ${currentZone.lng.toFixed(4)}` : "indisponível"}
@@ -82,6 +83,7 @@ export function MapScreen() {
                 <Text style={[styles.hudLine, { color: zoneColor }]}>
                     Zona: {ZONE_LABEL[level]}{currentZone?.source === "hotspots" ? " (cache)" : ""} · alertas {monitor}
                 </Text>
+                <MotionLine />
             </View>
 
             <PanicButton />

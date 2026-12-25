@@ -11,8 +11,11 @@ import { generateSyntheticImu } from "../services/syntheticImu";
 import type { ImuSample, SessionMeta } from "../services/types";
 import { DEFAULT_CAPTURE_MS, TARGET_HZ } from "../services/types";
 import { effectiveHz } from "../services/imuMerge";
+import { motionMonitor } from "../services/sensors";
+import { useLiveMotion } from "../components/LiveMotion";
 
 export function SensorTestScreen() {
+    const { canSave, state, quality } = useLiveMotion();
     const [saved, setSaved] = useState<SessionMeta | null>(null);
     const [sessions, setSessions] = useState<SessionMeta[]>([]);
     const [busy, setBusy] = useState(true);
@@ -95,28 +98,37 @@ export function SensorTestScreen() {
     };
 
     return (
-        <ScrollView style={screenStyles.root} contentContainerStyle={{ gap: 12, paddingBottom: 48 }}>
-            <Text style={screenStyles.title}>TEST SENSORS</Text>
+        <ScrollView style={screenStyles.root} contentContainerStyle={screenStyles.content}>
+            <Text style={screenStyles.title}>GRAVAÇÃO OPCIONAL</Text>
             <Text style={screenStyles.dim}>
-                Grave 10 segundos de uso habitual (~{TARGET_HZ} Hz). Ao abrir esta tela, o app
-                apaga as novas coletas com mais de {CAPTURE_RETENTION_DAYS} dias.
+                A calibração é automática. Use esta tela só para salvar ou exportar o sinal bruto
+                de 10 s (~{TARGET_HZ} Hz). As novas gravações expiram em {CAPTURE_RETENTION_DAYS} dias.
             </Text>
-            <Hud
-                title="IMU"
+            {stream.status === "running" ? <Hud
+                title="GRAVAÇÃO MANUAL"
                 lines={[
-                    `status: ${stream.status}  samples: ${stream.count}`,
+                    `Gravando · ${stream.count} amostras`,
                     `t: ${(stream.elapsedMs / 1000).toFixed(1)}s / 10.0s  hz≈${hz.toFixed(1)}`,
                     live
                         ? `a ${live.ax.toFixed(2)} ${live.ay.toFixed(2)} ${live.az.toFixed(2)}`
                         : "a —",
-                    live
+                    live && typeof live.gyro_age_ms === "number"
                         ? `g ${live.gx.toFixed(2)} ${live.gy.toFixed(2)} ${live.gz.toFixed(2)}`
                         : "g —",
                 ]}
-            />
+            /> : <Text style={screenStyles.body}>
+                {canSave ? "Últimos 10 s disponíveis em memória."
+                    : state === "live" ? `Aguardando 10 s contínuos · ${quality?.observed_hz.toFixed(1)} Hz`
+                    : "Para salvar os últimos 10 s, ative a análise ao vivo em Sensores."}
+            </Text>}
             {error ? <Text style={[screenStyles.body, { color: "#FF5454" }]}>{error}</Text> : null}
+            <CrtButton label="SALVAR ÚLTIMOS 10 S" disabled={blocked || !canSave} onPress={() => {
+                const samples = motionMonitor.capture();
+                if (!samples) return setError("Aguarde 10 segundos de sinal contínuo.");
+                void persist(samples, new Date(Date.now() - samples.at(-1)!.t), "sensor_test");
+            }} />
             <CrtButton
-                label={stream.status === "running" ? "STOP" : "COLETAR USO HABITUAL"}
+                label={stream.status === "running" ? "CANCELAR" : "COLETAR USO HABITUAL"}
                 onPress={() => (stream.status === "running" ? stream.stop() : void onStart())}
                 disabled={busy}
             />
@@ -138,12 +150,12 @@ export function SensorTestScreen() {
                     disabled={blocked || index <= 0} />
             </>}
             <CrtButton
-                label="EXPORT JSONL"
+                label="EXPORTAR JSONL"
                 onPress={() => saved && exportSession(saved).catch((e: Error) => setError(e.message))}
                 disabled={blocked || !saved}
             />
             <CrtButton
-                label="EXPORT META"
+                label="EXPORTAR METADADOS"
                 onPress={() => saved && exportMeta(saved).catch((e: Error) => setError(e.message))}
                 disabled={blocked || !saved}
             />

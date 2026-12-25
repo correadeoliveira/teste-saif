@@ -1,5 +1,5 @@
 import React from "react";
-import { Ionicons } from "@expo/vector-icons";
+import { NavigationBar } from "./NavigationBar";
 import { NavigationContainer, DarkTheme } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
@@ -7,7 +7,7 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { CollectingScreen } from "../screens/CollectingScreen";
 import { DebugScreen } from "../screens/DebugScreen";
 import { HomeScreen } from "../screens/HomeScreen";
-import { MapScreen } from "../screens/MapScreen";
+import { ExploreScreen } from "../screens/ExploreScreen";
 import { ResultScreen } from "../screens/ResultScreen";
 import { SensorTestScreen } from "../screens/SensorTestScreen";
 import { VerificationScreen } from "../screens/VerificationScreen";
@@ -49,7 +49,7 @@ function SensorsNavigator() {
             <SensorsStack.Screen
                 name="SensorTest"
                 component={SensorTestScreen}
-                options={{ title: "Test Sensors" }}
+                options={{ title: "Gravações" }}
             />
             <SensorsStack.Screen
                 name="Collecting" component={CollectingScreen} options={{ title: "Captura" }}
@@ -57,8 +57,8 @@ function SensorsNavigator() {
             <SensorsStack.Screen
                 name="Verification" component={VerificationScreen} options={{ title: "Movimento" }}
             />
-            <SensorsStack.Screen name="Result" component={ResultScreen} />
-            <SensorsStack.Screen name="Debug" component={DebugScreen} />
+            <SensorsStack.Screen name="Result" component={ResultScreen} options={{ title: "Resultado" }} />
+            <SensorsStack.Screen name="Debug" component={DebugScreen} options={{ title: "Diagnóstico" }} />
         </SensorsStack.Navigator>
     );
 }
@@ -68,29 +68,10 @@ export function RootNavigator() {
         <NavigationContainer theme={navTheme}>
             <Tab.Navigator
                 initialRouteName="Map"
-                screenOptions={({ route }) => ({
-                    headerShown: false,
-                    tabBarActiveTintColor: colors.crtGreen,
-                    tabBarInactiveTintColor: colors.textDim,
-                    tabBarStyle: {
-                        backgroundColor: colors.bg,
-                        borderTopColor: colors.accentDim,
-                    },
-                    tabBarLabelStyle: {
-                        fontFamily: "monospace",
-                        fontSize: 10,
-                        letterSpacing: 1,
-                    },
-                    tabBarIcon: ({ color, size, focused }) => {
-                        const icons = {
-                            Map: focused ? "map" : "map-outline",
-                            Sensors: focused ? "pulse" : "pulse-outline",
-                        } as const;
-                        return <Ionicons name={icons[route.name]} size={size} color={color} />;
-                    },
-                })}
+                screenOptions={{ headerShown: false }}
+                tabBar={(props) => <NavigationBar {...props} />}
             >
-                <Tab.Screen name="Map" component={MapScreen} options={{ tabBarLabel: "MAPA" }} />
+                <Tab.Screen name="Map" component={ExploreScreen} />
                 <Tab.Screen
                     name="Sensors"
                     component={SensorsNavigator}

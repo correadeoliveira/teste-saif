@@ -16,6 +16,8 @@ export function CrtButton({
 }) {
     return (
         <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !!disabled }}
             onPress={onPress}
             disabled={disabled}
             style={({ pressed }) => [
@@ -44,7 +46,8 @@ export function Hud({ title, lines }: { title: string; lines: string[] }) {
 }
 
 export const screenStyles = StyleSheet.create({
-    root: { flex: 1, backgroundColor: colors.bg, padding: 16, gap: 12 },
+    root: { flex: 1, backgroundColor: colors.bg },
+    content: { gap: 12, padding: 16, paddingBottom: 48 },
     title: {
         color: colors.crtGreen,
         fontFamily: "monospace",
@@ -68,6 +71,8 @@ export const screenStyles = StyleSheet.create({
 
 const styles = StyleSheet.create({
     btn: {
+        minHeight: 48,
+        justifyContent: "center",
         borderWidth: 1,
         borderColor: colors.crtGreen,
         paddingVertical: 12,
@@ -78,6 +83,7 @@ const styles = StyleSheet.create({
     btnDisabled: { opacity: 0.35 },
     btnPressed: { backgroundColor: "rgba(0,255,159,0.12)" },
     btnText: {
+        textAlign: "center",
         color: colors.crtGreen,
         fontFamily: "monospace",
         letterSpacing: 1.5,
@@ -101,6 +107,7 @@ const styles = StyleSheet.create({
     hudLine: {
         color: colors.textPrimary,
         fontFamily: "monospace",
-        fontSize: 11,
+        fontSize: 13,
+        lineHeight: 19,
     },
 });

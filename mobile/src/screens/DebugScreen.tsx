@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Text, View } from "react-native";
+import { ScrollView, Text } from "react-native";
 
 import { CrtButton, Hud, screenStyles } from "../components/Crt";
 import { useSensorStream } from "../hooks/useSensorStream";
@@ -27,23 +27,23 @@ export function DebugScreen() {
     }, [stream.live]);
 
     return (
-        <View style={screenStyles.root}>
-            <Text style={screenStyles.title}>DEBUG</Text>
+        <ScrollView style={screenStyles.root} contentContainerStyle={screenStyles.content}>
+            <Text style={screenStyles.title}>SENSORES E SIMULAÇÃO</Text>
             <Hud
-                title="RUNTIME"
+                title="MODELO DE EXEMPLO"
                 lines={[
                     `model: ${model?.version ?? "—"}  type: ${model?.type ?? "—"}`,
                     `target_hz: ${TARGET_HZ}  window_ms: ${WINDOW_MS}  features: ${model?.feature_names.length ?? 0}`,
                     `live_hz≈${hz.toFixed(1)}  samples: ${stream.count}`,
                     liveLine,
-                    `last_score: ${lastScore}`,
+                    `Simulação · ${lastScore}`,
                 ]}
             />
             <CrtButton
-                label={stream.status === "running" ? "STOP LIVE" : "LIVE SENSORS"}
+                label={stream.status === "running" ? "PARAR LEITURA" : "INICIAR LEITURA"}
                 onPress={() => (stream.status === "running" ? stream.stop() : void stream.start())}
             />
-            <CrtButton label="REPLAY SYNTHETIC → SCORE" onPress={replay} />
-        </View>
+            <CrtButton label="SIMULAR COM DADOS DE EXEMPLO" onPress={replay} />
+        </ScrollView>
     );
 }
