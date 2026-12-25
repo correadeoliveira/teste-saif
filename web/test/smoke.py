@@ -168,40 +168,56 @@ def smoke_recovered_map_controls(browser, base):
     page.route("**/*", lambda route: route_fixture(route, base, True, summaries))
     errors = []
     page.on("pageerror", lambda error: errors.append(error.stack or str(error)))
-    page.goto(base)
-    expect(page.locator('[data-heatmap-source="real"]')).to_be_visible(timeout=15_000)
     posts = []
     page.on(
         "request",
         lambda request: posts.append(request.url) if request.method == "POST" else None,
     )
-    page.get_by_text("Transporte público", exact=True).first.tap()
-    page.get_by_role("button", name="Pular", exact=True).tap()
-    page.get_by_role("button", name="Sim, Pular").tap()
+    page.goto(base)
+    expect(page.locator('[data-heatmap-source="real"]')).to_be_visible(timeout=15_000)
 
-    expect(page.get_by_text("VIGIL_OS")).to_be_visible()
+    def button(name):
+        return page.get_by_role("button", name=name, exact=True)
+
+    expect(page.get_by_text("SAIFEN", exact=True)).to_be_visible()
+    expect(button("Mapa")).to_have_attribute("aria-current", "page")
+    expect(button("Pular")).to_be_hidden()
     assert page.evaluate("localStorage.getItem('saifen.behavior_profile.v1')") is None
     assert not posts, posts
     expect(page.locator("header time")).to_be_visible()
     expect(page.locator(".district-picker .truncate")).to_have_text("São Paulo")
-    layer_box = page.get_by_role("button", name="HEAT", exact=True).bounding_box()
+    heat = button("Risco")
+    expect(heat).to_have_attribute("aria-pressed", "true")
+    expect(button("Risco · Todos")).to_be_visible()
+    layer_box = heat.bounding_box()
     nav_box = page.locator("[data-bottom-nav]").bounding_box()
+    map_box = page.locator("#map").bounding_box()
+    header_box = page.locator("header").bounding_box()
+    assert abs(map_box["y"] - (header_box["y"] + header_box["height"])) <= 1
+    panel = page.locator(".map-panel").bounding_box()
+    assert panel["y"] < map_box["y"] + map_box["height"] < nav_box["y"]
+    assert abs(panel["y"] + panel["height"] - nav_box["y"]) <= 1
     assert layer_box["width"] >= 44 and layer_box["height"] >= 44
     assert layer_box["y"] + layer_box["height"] < nav_box["y"]
-    filters = page.get_by_role("button", name="FILTROS", exact=True)
+    heat.tap()
+    expect(heat).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("canvas[data-heat='heat']")).to_have_count(0)
+    heat.tap()
+    expect(heat).to_have_attribute("aria-pressed", "true")
+    filters = button("Filtros")
     dialog = page.get_by_role("dialog", name="Filtros do mapa")
     filters.tap()
     expect(dialog).to_be_visible()
-    for name in ("furto", "outros", "manhã", "tarde", "madrugada"):
+    for name in ("Furto", "Outros", "Manhã", "Tarde", "Madrugada"):
         dialog.get_by_role("button", name=name, exact=True, pressed=True).tap()
+    for name in ("Roubo", "Noite"):
+        expect(dialog.get_by_role("button", name=name, exact=True, pressed=True)).to_be_disabled()
     dialog.get_by_role("button", name="Salvar filtros").tap()
     expect(dialog.get_by_role("status")).to_have_text("Filtros salvos")
-    dialog.get_by_role("button", name="FECHAR").tap()
+    dialog.get_by_role("button", name="Fechar", exact=True).tap()
     expect(dialog).to_be_hidden()
 
-    heat = page.get_by_role("button", name="HEAT", exact=True)
-    heat.tap()
-    expect(page.get_by_role("button", name="RISCO ROUBO · NOITE")).to_be_visible()
+    expect(button("Risco · Roubo · Noite")).to_be_visible()
     canvas = page.locator("canvas.leaflet-heatmap-layer")
     expect(canvas).to_have_count(1)
     page.wait_for_function("""() => {
@@ -216,26 +232,31 @@ def smoke_recovered_map_controls(browser, base):
     expect(popup).to_contain_text("Peso relativo 0,8")
     page.locator(".leaflet-popup-close-button").tap()
 
-    flow = page.get_by_role("button", name="Fluxo de pedestres")
-    routes = page.get_by_role("button", name="Rotas a pé")
+    flow = button("Fluxo de pedestres")
     flow.tap()
     expect(page.locator('[data-info="flow"]')).to_contain_text("OD 2023/24")
     expect(heat).to_have_attribute("aria-pressed", "false")
     heat.tap()
     expect(flow).to_have_attribute("aria-pressed", "false")
     expect(page.locator('[data-info="flow"]')).to_have_count(0)
-    routes.tap()
+    button("Traçar rota").tap()
     expect(page.get_by_text("Toque no mapa para marcar", exact=False)).to_be_visible()
     expect(page.locator(".walking-route")).to_have_count(0)
     page.locator("#map").tap()
     expect(page.locator(".walk-point")).to_have_count(1)
-    routes.tap()
+    button("Apoio").tap()
+    expect(page.locator("#map")).to_be_hidden()
+    button("Mapa").tap()
+    expect(page.locator(".walk-point")).to_be_visible()
+    button("Fechar rota").tap()
     expect(page.locator(".walk-point")).to_have_count(0)
     expect(canvas).to_have_count(1)
     filters.tap()
-    dialog.get_by_role("button", name="furto", exact=True).tap()
-    dialog.get_by_role("button", name="FECHAR").tap()
-    expect(page.get_by_role("button", name="RISCO FURTO+ROUBO · NOITE")).to_be_visible()
+    dialog.get_by_role("button", name="Furto", exact=True).tap()
+    dialog.get_by_role("button", name="Fechar", exact=True).tap()
+    legend = button("Risco · Furto + Roubo · Noite")
+    expect(legend).to_be_visible()
+    legend.tap()
     expect(page.get_by_text("Máximo das fatias por posição")).to_be_visible()
     page.route(
         "**/shared/summary.json",
@@ -243,36 +264,67 @@ def smoke_recovered_map_controls(browser, base):
             json={"total_incidents": 1234, "date_range": {"max": "2026-04-30"}}
         ),
     )
-    for tab in ("PONTOS", "STATS", "PONTOS"):
+    for tab in ("Apoio", "Dados", "Apoio"):
         assert page.evaluate("contactCount()") == 0
-        page.get_by_role("button", name=tab, exact=True).tap()
+        button(tab).tap()
+        expect(button(tab)).to_have_attribute("aria-current", "page")
         page.wait_for_function("() => contactCount() === 0")
-        if tab == "STATS":
+        if tab == "Dados":
+            expect(page.get_by_role("heading", name="Ocorrências em São Paulo")).to_be_visible()
             expect(page.get_by_text("1.234", exact=True)).to_be_visible()
             expect(page.get_by_text("30/04/2026", exact=False)).to_be_visible()
-        page.get_by_role("button", name="MAPA", exact=True).tap()
+            button("Questionário opcional").tap()
+            page.get_by_text("Transporte público", exact=True).first.tap()
+            button("Pular").tap()
+            button("Sim, pular").tap()
+            expect(button("Pular")).to_be_hidden()
+            assert page.evaluate("localStorage.getItem('saifen.behavior_profile.v1')") is None
+            assert not posts, posts
+        button("Mapa").tap()
         expect(page.locator('[data-heatmap-source="real"]')).to_be_visible()
+        expect(legend).to_be_visible()
     expect(page.locator(".contact-label")).to_have_count(0)
     page.set_viewport_size({"width": 320, "height": 568})
-    page.get_by_role("button", name="PONTOS", exact=True).tap()
+    button("Apoio").tap()
+    expect(page.get_by_role("heading", name="Pontos de apoio")).to_be_visible()
+    button("Urgências").tap()
+    places = page.get_by_role("list", name="Locais por distância").get_by_role("listitem")
+    expect(places.first).to_be_visible()
+    expect(places.filter(has_not_text="Urgência")).to_have_count(0)
+    first = places.first.get_by_role("heading").inner_text()
+    search = page.get_by_label("Buscar por nome ou endereço")
+    search.fill("lugar inexistente para teste")
+    expect(places).to_have_count(0)
+    expect(page.get_by_text("Nenhum local encontrado.")).to_be_visible()
+    search.fill(first.lower())
+    expect(places.first.get_by_role("heading")).to_have_text(first)
+    places.first.get_by_role("button", name="Ocultar no mapa").tap()
+    places.first.get_by_role("button", name="Mostrar no mapa").tap()
+    expect(places.first.get_by_role("button", name="Ocultar no mapa")).to_be_visible()
+    button("Limpar busca").tap()
+    button("Todos").tap()
     expect(page.get_by_text("Distâncias do centro de SP")).to_be_visible()
     page.context.grant_permissions(["geolocation"])
     page.context.set_geolocation({"latitude": -23.55, "longitude": -46.63})
-    page.get_by_role("button", name="Usar localização").tap()
+    button("Usar localização").tap()
     expect(page.get_by_text("Distâncias da última posição")).to_be_visible()
+    button("Mapa").tap()
+    button("Centralizar na minha posição").tap()
+    expect(page.locator(".saifen-position")).to_be_visible()
+    button("Apoio").tap()
     page.get_by_placeholder("Nome", exact=True).fill("Teste <loja>")
     page.get_by_placeholder("Lat", exact=True).first.fill("")
-    page.get_by_role("button", name="CADASTRAR PONTO SEGURO").tap()
+    button("Cadastrar ponto seguro").tap()
     expect(page.get_by_text("Informe nome e coordenadas", exact=False)).to_be_visible()
     page.get_by_placeholder("Lat", exact=True).first.fill("-23,55")
-    page.get_by_role("button", name="CADASTRAR PONTO SEGURO").tap()
+    button("Cadastrar ponto seguro").tap()
     expect(page.get_by_text("Adicionado nesta sessão.")).to_be_visible()
     page.get_by_placeholder("Lng", exact=True).last.fill("181")
     page.get_by_placeholder("Descrição", exact=False).fill("Lugar")
-    page.get_by_role("button", name="CADASTRAR ÁREA DE RISCO").tap()
+    button("Cadastrar área de risco").tap()
     expect(page.get_by_text("Informe nome e coordenadas", exact=False)).to_be_visible()
-    page.get_by_role("button", name="MAPA", exact=True).tap()
-    page.get_by_role("button", name="SAFE", exact=True).tap()
+    button("Mapa").tap()
+    button("Pontos de apoio").tap()
     expect(page.get_by_text("Teste <loja>", exact=True)).to_be_attached()
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     assert not errors, errors
@@ -282,6 +334,9 @@ def smoke_recovered_map_controls(browser, base):
 def main():
     apps = (
         (["node", "tools/serve-web.mjs", "8031"], "http://127.0.0.1:8031/web/"),
+        # Development uses a separate allowlist for the mobility JSON modules.
+        (["node", "node_modules/vite/bin/vite.js", "--host", "127.0.0.1",
+          "--port", "8033", "--strictPort"], "http://127.0.0.1:8033/"),
         (
             [
                 "node",

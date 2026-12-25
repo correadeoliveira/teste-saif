@@ -26,7 +26,7 @@ export class CrimeMap {
     init() {
         this.map = L.map('map', {
             center: SP_CENTER,
-            zoom: 11,
+            zoom: document.getElementById('map').clientWidth >= 640 ? 12 : 11,
             zoomControl: false,
             fadeAnimation: false,
             attributionControl: false,
@@ -179,7 +179,8 @@ export class CrimeMap {
             line.textContent = 'Grade das rotas · peso ' + weightFormat.format(weight);
             content.append(line);
         }
-        this._inspectionPopup ??= L.popup({ maxWidth: 256 });
+        this._inspectionPopup ??= L.popup({ maxWidth: 224, autoPanPaddingTopLeft: [12, 72],
+            autoPanPaddingBottomRight: [12, 128] });
         this._inspectionPopup.setLatLng(latlng).setContent(content).openOn(this.map);
     }
 

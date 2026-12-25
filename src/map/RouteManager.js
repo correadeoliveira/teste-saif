@@ -2,15 +2,14 @@ import L from './leafletSetup.js';
 import { departureMinute, planWalk } from './routePlanner.js';
 import { routeContext } from './routeExposure.js';
 import { heatmapLoader } from '../data/HeatmapLoader.js';
-import survey from '../../shared/mobility/counts_sp.json';
 
 async function loadContext() {
-    const [grid, general, lamps, bus, zones] = await Promise.all([
+    const [grid, general, lamps, bus, zones, counts] = await Promise.all([
         heatmapLoader.loadGrid(), heatmapLoader.loadPoints(),
         import('../../shared/mobility/lighting.json'), import('../../shared/mobility/bus.json'),
-        import('../../shared/mobility/walk_od.json'),
+        import('../../shared/mobility/walk_od.json'), import('../../shared/mobility/counts_sp.json'),
     ]);
-    return routeContext({ grid, general, lights: lamps.default, survey, stops: bus.default, zones: zones.default });
+    return routeContext({ grid, general, lights: lamps.default, survey: counts.default, stops: bus.default, zones: zones.default });
 }
 
 export class RouteManager {
@@ -70,13 +69,14 @@ export class RouteManager {
         // portion of the viewport that remains visible between the controls.
         this.fitFrame = requestAnimationFrame(() => {
             const box = this.map.getContainer().getBoundingClientRect();
-            const panel = document.querySelector('.walk-info')?.getBoundingClientRect();
-            const bottom = panel ? box.bottom - panel.top + 24 : box.height * 0.46;
+            const panel = document.querySelector('.map-sheet')?.getBoundingClientRect();
+            const sideBySide = panel && panel.right <= box.left;
+            const bottom = panel && !sideBySide ? box.bottom - panel.top + 24 : 42;
             const bounds = L.latLngBounds(this.points);
             for (const walk of this.result?.options ?? []) bounds.extend(L.latLngBounds(walk.path));
             this.map.fitBounds(bounds, {
-                paddingTopLeft: [26, Math.min(116, box.height * 0.22)],
-                paddingBottomRight: [26, Math.min(bottom, box.height * 0.65)],
+                paddingTopLeft: [26, sideBySide ? 36 : Math.min(116, box.height * 0.32)],
+                paddingBottomRight: [sideBySide ? 90 : 26, Math.min(bottom, box.height * 0.65)],
                 maxZoom: this.result ? 18 : this.map.getZoom(), animate: false,
             });
         });

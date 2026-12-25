@@ -152,7 +152,7 @@ function FlowControls({ row }: { row: Notice }) {
   </>;
 }
 
-const NAMES = { safe: "SAFE", luz: "LUZ", bus: "BUS", flow: "FLUXO" };
+const NAMES = { safe: "Apoio", luz: "Luz", bus: "Ônibus", flow: "Fluxo" };
 
 export function MapDetails({ notices, map, fix }: {
   notices: Notices; map: CrimeMap | null; fix?: MapFix | null;
@@ -168,19 +168,23 @@ export function MapDetails({ notices, map, fix }: {
               <span role="status"><b>{row.mode === "stations" ? "PASSAGEIROS" : row.mode ? "PEDESTRES" : NAMES[id]}</b> {row.text}</span>
               {row.action && <button onClick={row.run}>{row.action}</button>}
             </div>
-            {row.note && (id === "luz" || id === "flow") && <>
-              <div className="heat-key"><span>Menor</span><i style={{ background: "linear-gradient(to right, " + RAMPS[id].join(",") + ")" }}/><span>Maior</span></div>
-              <small>{row.note}</small>
-            </>}
+            {row.note && (id === "luz" || id === "flow") &&
+              <div className="heat-key"><span>Menor</span><i style={{ background: "linear-gradient(to right, " + RAMPS[id].join(",") + ")" }}/><span>Maior</span></div>}
             {row.mode && <FlowControls row={row} />}
+            {row.note && <small>{row.note}</small>}
             </div>;
           })}
           {rows.some(id => id !== "flow") && <small>Prefeitura de São Paulo · GeoSampa · <Source href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</Source></small>}
         </section>}
-      <div className="map-credits">
-        <Source href="https://www.openstreetmap.org/copyright">© OpenStreetMap</Source>
-        <Source href="https://www.openstreetmap.org/fixthemap">Corrigir mapa</Source>
-      </div>
+    </div>
+  );
+}
+
+export function MapCredits() {
+  return (
+    <div className="map-credits">
+      <Source href="https://www.openstreetmap.org/copyright">© OpenStreetMap</Source>
+      <Source href="https://www.openstreetmap.org/fixthemap">Corrigir mapa</Source>
     </div>
   );
 }

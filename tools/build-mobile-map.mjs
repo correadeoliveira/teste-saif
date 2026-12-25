@@ -41,7 +41,7 @@ const css = output.find(item => item.fileName.endsWith('.css')).source;
 const nativeStyles = await readFile(path.join(root, 'src/styles/mobile-map.css'), 'utf8');
 const digest = createHash('sha256').update(script).digest('base64');
 // A single signed inline script. Only deliberate walking requests can use fetch.
-const policy = `default-src 'none'; script-src 'sha256-${digest}'; connect-src https://routing.openstreetmap.de; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: https://tile.openstreetmap.org; base-uri 'none'; form-action 'none'`;
+const policy = `default-src 'none'; script-src 'sha256-${digest}'; connect-src https://routing.openstreetmap.de; style-src 'unsafe-inline'; font-src data:; img-src data: https://tile.openstreetmap.org; base-uri 'none'; form-action 'none'`;
 const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${policy}">
 <meta name="viewport" content="width=device-width,initial-scale=1">

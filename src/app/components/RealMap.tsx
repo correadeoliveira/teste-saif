@@ -67,7 +67,7 @@ export function RealMap({
       id="map" 
       ref={mapContainerRef} 
       className="absolute inset-0 w-full h-full z-0" 
-      style={{ backgroundColor: '#000c01' }}
+      aria-label="Mapa interativo de São Paulo"
     />
   );
 }

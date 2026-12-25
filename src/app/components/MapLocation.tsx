@@ -11,7 +11,6 @@ export function useMapPosition() {
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState(false);
   useEffect(() => {
-    if (!embedded) return;
     function receive(event: Event) {
       const value = (event as CustomEvent<MapFix | null>).detail;
       if (!value || !Number.isFinite(value.lat) || !Number.isFinite(value.lng)
@@ -36,8 +35,21 @@ export function useMapPosition() {
   useEffect(() => {
     if (!waiting) return;
     const timeout = window.setTimeout(() => { setWaiting(false); setError(true); }, 12000);
-    sendToApp({ type: "mapPosition" });
-    return () => window.clearTimeout(timeout);
+    let active = true;
+    const receive = (detail: MapFix | null) => {
+      if (active) window.dispatchEvent(new CustomEvent("saifen:fix", { detail }));
+    };
+    if (embedded) sendToApp({ type: "mapPosition" });
+    else if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        ({ coords, timestamp }) => receive({
+          lat: coords.latitude, lng: coords.longitude, accuracy: coords.accuracy, at: timestamp, center: true,
+        }),
+        () => receive(null),
+        { timeout: 10000, maximumAge: 30000 },
+      );
+    } else receive(null);
+    return () => { active = false; window.clearTimeout(timeout); };
   }, [waiting]);
   return { fix, error, waiting, locate: () => { setWaiting(true); setError(false); } };
 }
@@ -59,16 +71,15 @@ export function MapLocation({ position, zone }: {
 }) {
   return (
     <div className="map-location">
-      <button type="button" aria-label="Centralizar na minha posição" aria-busy={position.waiting}
+      <button type="button" aria-label="Centralizar na minha posição" title="Centralizar na minha posição" aria-busy={position.waiting}
         disabled={position.waiting} onClick={position.locate} data-active={!!position.fix}>
         {position.waiting ? <LoaderCircle size={19} className="animate-spin" /> : <LocateFixed size={19} />}
-        GPS
       </button>
-      <span role="status">
+      {(position.waiting || position.error || zone.mode !== "off") && <span role="status">
         {position.waiting ? "Localizando…" : position.error ? "Verifique a permissão de localização" :
           zone.mode === "off" ? "GPS inativo" : levels[zone.level] ? `Zona · ${levels[zone.level]}` : "Zona sem dados"}
         {zone.mode === "sem permissão" && <small>Alertas desativados</small>}
-      </span>
+      </span>}
     </div>
   );
 }

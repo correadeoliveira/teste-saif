@@ -1,26 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { questionnaireExport } from "../questionnaire.js";
 import { embedded, sendToApp } from "../nativeMap";
-import { motion, AnimatePresence } from "motion/react";
-import { Shield, AlertTriangle, Check, X, ChevronDown } from "lucide-react";
-
-const G = {
-  bright:  "#ffcb00",
-  mid:     "#d9a600",
-  dim:     embedded ? "#c7a950" : "#8a6d00",
-  faint:   "#3d3000",
-  bg:      "#0a0800",
-  panel:   "#0f0c00",
-  border:  "rgba(255,203,0,0.14)",
-  glow:    "rgba(255,203,0,0.6)",
-  danger:  "#ff2200",
-  warn:    "#ff7a1a",
-  blue:    "#0099ff",
-  scanline:"rgba(0,0,0,0.08)",
-};
-
-const crtGlow = (color = G.bright, strength = 8) =>
-  `0 0 ${strength}px ${color}, 0 0 ${strength * 2}px ${color}40`;
+import { ChevronDown } from "lucide-react";
+import "../../styles/city-sections.css";
 
 const STORAGE_KEY = "saifen.behavior_profile.v1";
 
@@ -31,6 +13,7 @@ type Question = {
   label: string;
   options: string[];
   mode: Mode;
+  exclusive?: string;
 };
 
 type Section = {
@@ -86,12 +69,13 @@ const SECTIONS: Section[] = [
   {
     id: "compartilhamento",
     title: "Compartilhamento",
-    hint: "Quem mais encosta no seu aparelho.",
+    hint: "Quem usa seu aparelho.",
     questions: [
       {
         id: "terceiros",
         label: "Quem tem acesso ao seu celular desbloqueado?",
         mode: "multi",
+        exclusive: "Ninguém além de mim",
         options: ["Filhos / crianças", "Cônjuge / parceiro(a)", "Amigos / colegas", "Ninguém além de mim"],
       },
     ],
@@ -99,7 +83,7 @@ const SECTIONS: Section[] = [
   {
     id: "compartilhamento-detalhe",
     title: "Compartilhamento · detalhe",
-    hint: "Só aparece se o celular sai da sua mão.",
+    hint: "Como o aparelho é usado por outras pessoas.",
     dependsOn: "terceiros",
     skipWhen: "Ninguém além de mim",
     questions: [
@@ -165,6 +149,7 @@ const SECTIONS: Section[] = [
         id: "ancoras",
         label: "O que conta como 'âncora de confiança' para não bloquear?",
         mode: "multi",
+        exclusive: "Nada",
         options: ["Smartwatch no pulso", "Fone Bluetooth conectado", "Som do carro", "Nada"],
       },
     ],
@@ -176,7 +161,7 @@ const SECTIONS: Section[] = [
     questions: [
       {
         id: "fora_rotina",
-        label: "Fora das suas zonas de rotina, o sistema deve:",
+        label: "Como o sistema deve agir fora da sua rotina?",
         mode: "single",
         options: ["Aumentar a rigidez", "Manter o padrão", "Avisar antes de bloquear"],
       },
@@ -190,10 +175,22 @@ const SECTIONS: Section[] = [
   },
 ];
 
-export default function Questionnaire({ onComplete }: { onComplete: () => void }) {
+export default function Questionnaire({ active = true, onComplete }: {
+  active?: boolean;
+  onComplete: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
   const [isSkipping, setIsSkipping] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+
+  // A WebView permanece montada ao trocar de aba. Libere o foco sem apagar as respostas.
+  useEffect(() => {
+    const element = dialog.current;
+    if (!element || !active) return;
+    element.showModal();
+    return () => element.close();
+  }, [active]);
 
   // Limpa o rascunho gravado automaticamente por versões anteriores.
   useEffect(() => {
@@ -225,8 +222,11 @@ export default function Questionnaire({ onComplete }: { onComplete: () => void }
   const toggle = (q: Question, opt: string) => {
     setAnswers((prev) => {
       const cur = prev[q.id] ?? [];
-      if (q.mode === "single") return { ...prev, [q.id]: [opt] };
-      return { ...prev, [q.id]: cur.includes(opt) ? cur.filter((o) => o !== opt) : [...cur, opt] };
+      if (q.mode === "multi" && cur.includes(opt)) {
+        return { ...prev, [q.id]: cur.filter(value => value !== opt) };
+      }
+      if (q.mode === "single" || opt === q.exclusive) return { ...prev, [q.id]: [opt] };
+      return { ...prev, [q.id]: [...cur.filter(value => value !== q.exclusive), opt] };
     });
   };
 
@@ -246,250 +246,62 @@ export default function Questionnaire({ onComplete }: { onComplete: () => void }
   };
 
   return (
-    <AnimatePresence>
-      <motion.div
-        className="absolute inset-0 z-50 flex items-center justify-center p-4"
-        style={{
-          background: "rgba(10, 8, 0, 0.92)",
-          backdropFilter: "blur(10px)",
-          fontFamily: "'Share Tech Mono', 'JetBrains Mono', monospace",
-        }}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-      >
-        <div
-          className="pointer-events-none absolute inset-0 opacity-50"
-          style={{ backgroundImage: "repeating-linear-gradient(0deg,rgba(0,0,0,0.15) 0deg,rgba(0,0,0,0.15) 1px,transparent 1px,transparent 3px)" }}
-        />
-
-        {!isSkipping ? (
-          <motion.div
-            key="panel"
-            className="w-full max-w-md border flex flex-col relative z-10 max-h-full"
-            style={{
-              borderColor: G.bright,
-              background: G.panel,
-              boxShadow: `0 0 20px ${G.glow}`,
-            }}
-            initial={{ scale: 0.97, y: 16, opacity: 0 }}
-            animate={{ scale: 1, y: 0, opacity: 1 }}
-            exit={{ scale: 0.97, y: -16, opacity: 0 }}
-          >
-            <div
-              className="flex items-center justify-between px-4 py-3 border-b shrink-0"
-              style={{ borderColor: G.border, background: "rgba(255,203,0,0.05)" }}
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <Shield size={15} style={{ color: G.bright, flexShrink: 0 }} />
-                <span
-                  className="text-xs tracking-widest font-bold truncate"
-                  style={{ color: G.bright, textShadow: crtGlow() }}
-                >
-                  QUESTIONÁRIO OPCIONAL
-                </span>
-              </div>
-              <span className="text-xs shrink-0 ml-2" style={{ color: G.dim }}>
-                {answered}/{total}
-              </span>
-            </div>
-
-            {/* progresso */}
-            <div className="h-0.5 shrink-0" style={{ background: G.faint }}>
-              <div
-                className="h-full transition-all duration-500"
-                style={{
-                  width: `${total ? (answered / total) * 100 : 0}%`,
-                  background: G.bright,
-                  boxShadow: complete ? crtGlow(G.bright, 5) : "none",
-                }}
-              />
-            </div>
-
-            <div className="overflow-y-auto flex-1" style={{ background: G.bg }}>
-              <p className="border-b px-4 py-2 text-[11px]" style={{ color: G.mid, borderColor: G.border }}>
-                Respostas só nesta tela. Você pode baixar uma cópia ao terminar. O mapa funciona igual se pular.
-              </p>
-              {visibleSections.map((section) => {
-                const open = !collapsed[section.id];
-                const secAnswered = section.questions.filter(
-                  (q) => (answers[q.id] ?? []).length > 0
-                ).length;
-                const isDetail = Boolean(section.dependsOn);
-
-                return (
-                  <section key={section.id} className="border-b" style={{ borderColor: G.border }}>
-                    <button
-                      onClick={() => setCollapsed((c) => ({ ...c, [section.id]: !c[section.id] }))}
-                      className="w-full px-4 py-3 flex items-center justify-between gap-2 transition-colors hover:bg-white/5"
-                      style={{ background: isDetail ? "rgba(255,203,0,0.03)" : "transparent" }}
-                    >
-                      <span className="flex items-center gap-2 min-w-0">
-                        <span
-                          className="text-xs tracking-widest font-bold truncate"
-                          style={{ color: secAnswered === section.questions.length ? G.bright : G.mid }}
-                        >
-                          {section.title}
-                        </span>
-                        <span className="text-[10px] truncate" style={{ color: G.dim }}>
-                          {section.hint}
-                        </span>
-                      </span>
-                      <span className="flex items-center gap-2 shrink-0">
-                        <span
-                          className="text-[10px]"
-                          style={{ color: secAnswered === section.questions.length ? G.bright : G.dim }}
-                        >
-                          {secAnswered}/{section.questions.length}
-                        </span>
-                        <ChevronDown
-                          size={13}
-                          style={{
-                            color: G.dim,
-                            transform: open ? "rotate(0deg)" : "rotate(-90deg)",
-                            transition: "transform .2s",
-                          }}
-                        />
-                      </span>
-                    </button>
-
-                    {open && (
-                      <div className="px-4 pb-4 flex flex-col gap-4">
-                        {section.questions.map((q) => {
-                          const cur = answers[q.id] ?? [];
-                          return (
-                            <div key={q.id}>
-                              <div className="flex items-baseline gap-2 mb-2">
-                                <span className="text-xs leading-snug" style={{ color: G.bright }}>
-                                  {q.label}
-                                </span>
-                                <span className="text-[9px] shrink-0" style={{ color: G.dim }}>
-                                  {q.mode === "multi" ? "MULTI" : "1"}
-                                </span>
-                              </div>
-                              <div className="flex flex-wrap gap-1.5">
-                                {q.options.map((opt) => {
-                                  const on = cur.includes(opt);
-                                  return (
-                                    <button
-                                      key={opt}
-                                      onClick={() => toggle(q, opt)}
-                                      className="px-2 py-1 text-[10px] uppercase tracking-wider border transition-all duration-150 flex items-center gap-1"
-                                      style={{
-                                        fontFamily: "'JetBrains Mono', monospace",
-                                        background: on ? "rgba(255,203,0,0.14)" : "transparent",
-                                        borderColor: on ? G.bright : G.faint,
-                                        color: on ? G.bright : G.dim,
-                                        boxShadow: on ? `0 0 6px ${G.glow}` : "none",
-                                      }}
-                                    >
-                                      {on && <Check size={9} />}
-                                      {opt}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </section>
-                );
-              })}
-            </div>
-
-            <div
-              className="px-4 py-3 border-t flex items-center justify-between gap-3 shrink-0"
-              style={{ borderColor: G.border, background: "rgba(0,0,0,0.3)" }}
-            >
-              <button
-                onClick={() => setIsSkipping(true)}
-                className="text-xs uppercase tracking-widest px-2 py-2 transition-colors hover:opacity-70 shrink-0"
-                style={{ color: G.dim }}
-              >
-                Pular
-              </button>
-
-              <div className="flex items-center gap-2 min-w-0">
-                {complete && (
-                  <button onClick={download} className="text-[10px] py-2" style={{ color: G.mid }}>
-                    {embedded ? "EXPORTAR JSON" : "BAIXAR JSON"}
+    <dialog ref={dialog} className="city-survey" aria-labelledby="survey-title"
+      onCancel={event => { event.preventDefault(); setIsSkipping(value => !value); }}>
+      {isSkipping ? (
+        <div className="city-skip">
+          <h2 id="survey-title">Pular o questionário?</h2>
+          <p>As respostas serão descartadas. O mapa continua disponível.</p>
+          <footer>
+            <button autoFocus onClick={() => setIsSkipping(false)}>Voltar</button>
+            <button className="city-action" onClick={onComplete}>Sim, pular</button>
+          </footer>
+        </div>
+      ) : (
+        <>
+          <header>
+            <h2 id="survey-title">Questionário opcional</h2>
+            <span>{answered}/{total}</span>
+          </header>
+          <progress value={answered} max={total} aria-label="Perguntas respondidas" />
+          <div className="city-questions">
+            <p>As respostas ficam só nesta tela. Ao terminar, você pode exportar uma cópia antes de sair.</p>
+            {visibleSections.map(section => {
+              const open = !collapsed[section.id];
+              const count = section.questions.filter(q => answers[q.id]?.length).length;
+              return (
+                <section key={section.id}>
+                  <button aria-expanded={open} onClick={() => setCollapsed(c => ({ ...c, [section.id]: open }))}>
+                    <span>{section.title}<small>{section.hint}</small></span>
+                    {count}/{section.questions.length}
+                    <ChevronDown size={18} aria-hidden />
                   </button>
-                )}
-                <button
-                  onClick={onComplete}
-                  disabled={!complete}
-                  className="px-4 py-2 text-xs uppercase tracking-widest font-bold transition-all duration-300 disabled:opacity-40 shrink-0"
-                  style={{
-                    background: complete ? G.bright : G.faint,
-                    color: complete ? G.bg : G.dim,
-                    boxShadow: complete ? crtGlow(G.bright, 5) : "none",
-                  }}
-                >
-                  Concluir
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        ) : (
-          <motion.div
-            key="skip-warning"
-            className="w-full max-w-sm border relative z-10"
-            style={{
-              borderColor: G.danger,
-              background: "#1a0200",
-              boxShadow: `0 0 30px rgba(255,34,0,0.4)`,
-            }}
-            initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.9, opacity: 0 }}
-          >
-            <div
-              className="p-5 flex flex-col items-center text-center gap-4 border-b"
-              style={{ borderColor: "rgba(255,34,0,0.2)" }}
-            >
-              <div
-                className="w-12 h-12 flex items-center justify-center rounded-full"
-                style={{ background: "rgba(255,34,0,0.15)" }}
-              >
-                <AlertTriangle size={24} style={{ color: G.danger }} />
-              </div>
-              <div>
-                <h3
-                  className="text-lg font-bold mb-2 uppercase tracking-wide"
-                  style={{ color: G.danger, textShadow: crtGlow(G.danger, 6) }}
-                >
-                  Atenção
-                </h3>
-                <p className="text-sm leading-relaxed" style={{ color: "rgba(255,140,120,0.9)" }}>
-                  Ao sair, as respostas desta tela serão descartadas. O mapa continua disponível.
-                </p>
-                <p className="text-sm mt-3" style={{ color: "rgba(255,140,120,0.7)" }}>
-                  Tem certeza que deseja pular?
-                </p>
-              </div>
-            </div>
-
-            <div className="flex">
-              <button
-                onClick={() => setIsSkipping(false)}
-                className="flex-1 py-3 text-sm font-bold uppercase tracking-widest border-r transition-colors"
-                style={{ borderColor: "rgba(255,34,0,0.2)", color: G.bright, background: "rgba(255,203,0,0.05)" }}
-              >
-                Voltar
-              </button>
-              <button
-                onClick={onComplete}
-                className="flex-1 py-3 text-sm font-bold uppercase tracking-widest transition-colors"
-                style={{ color: G.danger, background: "rgba(255,34,0,0.1)" }}
-              >
-                Sim, Pular
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </motion.div>
-    </AnimatePresence>
+                  {open && section.questions.map(question => (
+                    <fieldset key={question.id}>
+                      <legend>{question.label}
+                        {question.mode === "multi" && <small>Escolha uma ou mais opções</small>}
+                      </legend>
+                      {question.options.map(option => (
+                        <label key={option}>
+                          <input type={question.mode === "multi" ? "checkbox" : "radio"}
+                            name={question.id} checked={answers[question.id]?.includes(option) ?? false}
+                            onChange={() => toggle(question, option)} />
+                          {option}
+                        </label>
+                      ))}
+                    </fieldset>
+                  ))}
+                </section>
+              );
+            })}
+          </div>
+          <footer>
+            <button onClick={() => setIsSkipping(true)}>Pular</button>
+            {complete && <button onClick={download}>{embedded ? "Exportar JSON" : "Baixar JSON"}</button>}
+            <button className="city-action" onClick={onComplete} disabled={!complete}>Concluir</button>
+          </footer>
+        </>
+      )}
+    </dialog>
   );
 }

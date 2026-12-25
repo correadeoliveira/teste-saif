@@ -57,6 +57,14 @@ def exercise(browser):
 
     expect(page.locator("[data-bottom-nav]")).to_have_count(0)
     expect(page.locator(".contact-label")).to_have_count(0)
+    expect(button("Pular")).to_be_hidden()
+    expect(button("Risco · Todos")).to_be_visible()
+    area = page.locator("#map")
+    box = area.bounding_box()
+    sheet = page.locator(".map-panel").bounding_box()
+    assert (box["x"], box["y"], box["width"]) == (0, 0, 390)
+    assert 390 < sheet["y"] < box["height"] <= 650
+    assert sheet["y"] + sheet["height"] == 650
     district = page.get_by_label("Ir para distrito", exact=True)
     expect(district.locator("option")).to_have_count(98)
     for name in ("PIRITUBA", "ITAQUERA", "PARELHEIROS"):
@@ -73,10 +81,14 @@ def exercise(browser):
     expect(page.get_by_text("Zona · Média")).to_be_visible()
     page.evaluate("window.dispatchEvent(new CustomEvent('saifen:fix',{detail:null}))")
     expect(page.locator(".saifen-position")).to_have_count(0)
-    expect(button("HEAT")).to_have_attribute("aria-pressed", "true")
-    for name, layer, text in (("HEAT", None, None), ("SAFE", "safe", "Polícia Civil"),
-                              ("LUZ", "luz", "ILUME"), ("BUS", "bus", "paradas"),
-                              ("Fluxo de pedestres", "flow", "OD 2023/24")):
+    expect(button("Risco")).to_have_attribute("aria-pressed", "true")
+    for name, layer, text in (
+        ("Risco", None, None),
+        ("Pontos de apoio", "safe", "Polícia Civil"),
+        ("Iluminação", "luz", "ILUME"),
+        ("Paradas de ônibus", "bus", "paradas"),
+        ("Fluxo de pedestres", "flow", "OD 2023/24"),
+    ):
         control = button(name)
         before = control.get_attribute("aria-pressed")
         control.tap()
@@ -84,7 +96,7 @@ def exercise(browser):
         if layer:
             expect(page.locator(f'[data-info="{layer}"]')).to_contain_text(text)
         if layer in ("flow", "luz"):
-            expect(button("HEAT")).to_have_attribute("aria-pressed", "false")
+            expect(button("Risco")).to_have_attribute("aria-pressed", "false")
             expect(page.locator("canvas.leaflet-heatmap-layer")).to_have_count(1)
             assert page.locator(f'canvas[data-heat="{layer}"]').evaluate("""canvas => {
                 const p = canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
@@ -128,6 +140,11 @@ def exercise(browser):
             expect(info).to_be_hidden()
             page.locator(".leaflet-popup-close-button").tap()
             expect(info).to_be_visible()
+            # A visible location button can still be behind the expanded flow panel.
+            assert button("Centralizar na minha posição").evaluate("""el => {
+                const r = el.getBoundingClientRect();
+                return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+            }""")
             control.tap()
             control.tap()
             expect(info).to_contain_text("PEDESTRES")
@@ -143,17 +160,16 @@ def exercise(browser):
             page.locator("#map").tap(position={"x": 162, "y": 220})
             expect(page.locator(".leaflet-popup-content")).to_contain_text("Iluminação · até 100 m")
         control.tap()
-    button("HEAT").tap()
+    button("Risco").tap()
     expect(page.locator("canvas[data-heat='heat']")).to_have_count(1)
     button("Ver município de São Paulo").tap()
-    button("Rotas a pé").tap()
+    button("Traçar rota").tap()
     assert not requests
     # Centro entre a Sé e a República. Um ponto de GPS não vira origem sem toque.
     page.evaluate("""window.dispatchEvent(new CustomEvent('saifen:fix', {detail:{
         lat:-23.54675, lng:-46.63765, at:Date.now(), center:true
     }}))""")
     expect(button("Usar GPS como saída")).to_be_visible()
-    area = page.locator("#map")
     size = area.bounding_box()
     for dx, dy in ((101, 95), (-101, -95)):
         area.tap(position={"x": round(size["width"]/2) + dx, "y": round(size["height"]/2) + dy})
@@ -184,7 +200,7 @@ def exercise(browser):
     for width, height in [(390, 650), (320, 458), (390, 650)]:
         page.set_viewport_size({"width": width, "height": height})
         page.wait_for_function("""() => {
-            const top = document.querySelector('.walk-info').getBoundingClientRect().top;
+            const top = document.querySelector('.map-sheet').getBoundingClientRect().top;
             const pins = Array.from(document.querySelectorAll('.walk-point'));
             return pins.length === 2 && pins.every(pin => {
                 const box = pin.getBoundingClientRect();
@@ -197,40 +213,47 @@ def exercise(browser):
     button("Calcular a pé").tap()
     expect(page.get_by_role("alert")).to_contain_text("conexão")
     expect(page.locator(".walking-route")).to_have_count(0)
-    button("Rotas a pé").tap()
+    button("Fechar rota").tap()
     expect(page.locator(".walk-point")).to_have_count(0)
-    button("FILTROS").tap()
+    button("Filtros").tap()
     dialog = page.get_by_role("dialog", name="Filtros do mapa")
-    for name in ("furto", "outros", "manhã", "tarde", "madrugada"):
+    for name in ("Furto", "Outros", "Manhã", "Tarde", "Madrugada"):
         dialog.get_by_role("button", name=name, exact=True, pressed=True).tap()
-    dialog.get_by_role("button", name="FECHAR").tap()
-    expect(page.get_by_role("button", name="RISCO ROUBO · NOITE")).to_be_visible()
+    dialog.get_by_role("button", name="Fechar", exact=True).tap()
+    expect(button("Risco · Roubo · Noite")).to_be_visible()
     section("pontos")
-    assert button("BLOQUEAR").first.bounding_box()["height"] >= 44
-    page.get_by_role("button", name="Usar localização").tap()
+    expect(page.get_by_role("heading", name="Pontos de apoio")).to_be_visible()
+    assert button("Ocultar no mapa").first.bounding_box()["height"] >= 44
+    button("Usar localização").tap()
     expect(page.get_by_text("Distâncias da última posição")).to_be_visible()
     assert page.evaluate("nativeMessages") == ["ready", "mapPosition", "locate"]
     section("stats")
     total = f"{summary['total_incidents']:,}".replace(",", ".")
     expect(page.get_by_text(total, exact=True)).to_be_visible()
-    button("QUESTIONÁRIO OPCIONAL").tap()
+    for title in ("Ocorrências em São Paulo", "Por período", "Por tipo de crime"):
+        expect(page.get_by_role("heading", name=title, exact=True)).to_be_visible()
+    button("Questionário opcional").tap()
     expect(button("Pular")).to_be_visible()
     section("mapa")
     expect(button("Pular")).to_be_hidden()
     expect(page.get_by_text("Zona · Média")).to_be_visible()
     section("stats")
     button("Pular").tap()
-    page.get_by_role("button", name="Sim, Pular").tap()
+    button("Sim, pular").tap()
     section("mapa")
     expect(page.locator('[data-heatmap-source="real"]')).to_be_visible()
     page.set_viewport_size({"width": 320, "height": 458})
-    layers = button("HEAT").bounding_box()
-    assert layers["y"] + layers["height"] <= 458 and layers["width"] >= 44
+    expect(button("Risco · Roubo · Noite")).to_be_visible()
+    layers = button("Risco").bounding_box()
+    assert layers["width"] >= 44 and layers["height"] >= 44
     assert button("Centralizar na minha posição").bounding_box()["height"] >= 44
     legend = page.locator("[data-risk-legend] > button")
     legend.tap()
     expect(legend).to_have_attribute("aria-expanded", "true")
-    assert page.locator("[data-risk-legend]").bounding_box()["height"] < layers["y"] - 12
+    layers = button("Risco").bounding_box()
+    key = legend.bounding_box()
+    assert 0 <= layers["y"] and layers["y"] + layers["height"] <= key["y"]
+    assert key["y"] + key["height"] <= 458
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     expect(page.locator(".leaflet-popup-content")).to_have_count(0)
     assert not errors, errors

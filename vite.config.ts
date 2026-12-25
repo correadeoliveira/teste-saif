@@ -17,7 +17,7 @@ export default defineConfig({
         server.middlewares.use((req, res, next) => {
           if (!req.url?.startsWith('/shared/') || req.url.startsWith('/shared/web/')) return next()
           // Allow Vite to transform only the bundled municipal datasets into JS modules.
-          if (/^\/shared\/mobility\/(?:support|bus|footfall|lighting|districts)\.json(?:\?|$)/.test(req.url)) return next()
+          if (/^\/shared\/mobility\/(?:support|bus|counts_sp|walk_od|station_flow|lighting|districts)\.json(?:\?|$)/.test(req.url)) return next()
           void servePublicFile(root, req, res, true)
         })
       },
