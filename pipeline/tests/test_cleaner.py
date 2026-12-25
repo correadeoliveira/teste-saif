@@ -176,6 +176,8 @@ def test_risk_excludes_noncriminal_and_administrative_rubrics():
         "Localização/Apreensão de veículo",
         "Entrega de objeto localizado/apreendido",
         None,
+        pd.NA,
+        "   ",
         "",
         "Estelionato",
         "Furto",
@@ -183,7 +185,9 @@ def test_risk_excludes_noncriminal_and_administrative_rubrics():
     raw = pd.DataFrame(
         [{**row, "NUM_BO": str(i), "RUBRICA": label} for i, label in enumerate(rubrics)]
     )
-    assert len(cleaner.clean(raw, heatmap_ready=False)) == len(raw)
+    all_rows = cleaner.clean(raw, heatmap_ready=False)
+    assert len(all_rows) == len(raw)
+    assert all_rows["crime_type_raw"].isna().sum() == 2
     data = cleaner.clean(raw)
     assert data["crime_type"].tolist() == ["outros", "furto"]
-    assert data.attrs["drop_reasons"]["excluded_nature"] == 7
+    assert data.attrs["drop_reasons"]["excluded_nature"] == 9

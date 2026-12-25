@@ -225,8 +225,9 @@ def clean(
 
     if heatmap_ready:
         df = df.loc[df["geo_quality"] == "valid"].copy()
-        excluded = df["crime_type_raw"].str.contains(EXCLUDED_NATURE, na=True)
-        excluded |= df["crime_type_raw"].eq("")
+        # Trate rubricas ausentes como vazias apenas na máscara do mapa.
+        nature = df["crime_type_raw"].fillna("")
+        excluded = nature.eq("") | nature.str.contains(EXCLUDED_NATURE)
         drop_reasons["excluded_nature"] = int(excluded.sum())
         df = df.loc[~excluded].copy()
 
