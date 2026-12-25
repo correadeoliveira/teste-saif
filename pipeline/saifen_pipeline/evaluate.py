@@ -6,6 +6,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import shapely
 from scipy.stats import spearmanr
 
 from saifen_pipeline import config, spatial
@@ -73,13 +74,20 @@ def evaluate_split(
     grids = {name: spatial.aggregate_counts(frames[name], bbox=bbox) for name in required}
     train_grid = grids["train"]
     xx, yy = np.meshgrid(train_grid.xi, train_grid.yi)
-    scores = model.score_centroids(yy.ravel(), xx.ravel())
+    # Aumentar o envelope não deve melhorar artificialmente o hit rate com áreas
+    # de outros municípios. Inclua toda célula de borda que toca a capital.
+    mask = np.ones(xx.shape, dtype=bool)
+    if frames["train"].attrs.get("municipality_ibge") == config.SP_IBGE:
+        half = train_grid.cell_deg / 2
+        cells = shapely.box(xx - half, yy - half, xx + half, yy + half)
+        mask = shapely.intersects(spatial.capital_boundary(), cells)
+    scores = model.score_centroids(yy[mask], xx[mask])
     total_scores = scores.sum()
     distribution = scores / total_scores if total_scores > 0 else np.zeros_like(scores)
     daily_rate = len(frames["train"]) / _calendar_days(split["train"])
 
     def pack(name: str) -> dict[str, float | None]:
-        counts = grids[name].counts.ravel()
+        counts = grids[name].counts[mask]
         estimated = distribution * daily_rate * _calendar_days(split[name])
         error = estimated - counts
         rank = None
@@ -103,7 +111,7 @@ def evaluate_split(
     return result
 
 
-def compare_models(split: dict[str, pd.DataFrame], sample_max: int) -> dict[str, Any]:
+def compare_models(split: dict[str, pd.DataFrame], sample_max: int | None) -> dict[str, Any]:
     from saifen_pipeline.models import get_model
 
     models = {

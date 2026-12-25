@@ -68,4 +68,5 @@ class KDEModel(SpatialModel):
             "sample_max": self.sample_max,
             "seed": self.seed,
             "grid_size": self.grid_size,
+            "normalization": "training_peak",
         }

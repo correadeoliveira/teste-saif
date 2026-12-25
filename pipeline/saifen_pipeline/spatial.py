@@ -2,12 +2,53 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 import pandas as pd
+import shapely
+from scipy.spatial import cKDTree
+from shapely.geometry import shape
 
 from saifen_pipeline import config
+
+
+@lru_cache(maxsize=1)
+def capital_boundary() -> shapely.Geometry:
+    """Malha municipal simplificada do IBGE. Nenhuma consulta de rede no treino."""
+    [feature] = json.loads(config.SP_BOUNDARY.read_text(encoding="utf-8"))["features"]
+    boundary = shape(feature["geometry"])
+    if (
+        feature["properties"]["codarea"] != config.SP_IBGE
+        or not boundary.is_valid
+        or not shapely.box(*config.SP_BBOX).covers(boundary)
+    ):
+        raise ValueError("Malha municipal de São Paulo inválida ou fora do envelope.")
+    shapely.prepare(boundary)
+    return boundary
+
+
+def in_capital(lng: np.ndarray, lat: np.ndarray) -> np.ndarray:
+    """Inclui pontos sobre a divisa. A ordem é longitude, latitude (GeoJSON)."""
+    return shapely.intersects_xy(capital_boundary(), lng, lat)
+
+
+def to_meters(points: np.ndarray) -> np.ndarray:
+    """Projeção local comum ao kernel e às distâncias até os BOs, em ordem lng/lat."""
+    lat, lng = config.SP_CENTER
+    scale = np.array([111_320.0 * np.cos(np.deg2rad(lat)), 111_320.0])
+    return (points - [lng, lat]) * scale
+
+
+def nearest_incident_m(df: pd.DataFrame, xi: np.ndarray, yi: np.ndarray) -> np.ndarray:
+    """Distância de cada centro ao BO elegível mais próximo, antes da amostragem."""
+    tree = cKDTree(to_meters(df[["lng", "lat"]].to_numpy(dtype=float)))
+    xx, yy = np.meshgrid(xi, yi)
+    centers = np.column_stack((xx.ravel(), yy.ravel()))
+    distances, _ = tree.query(to_meters(centers))
+    return distances.reshape(xx.shape)
 
 
 @dataclass(frozen=True)

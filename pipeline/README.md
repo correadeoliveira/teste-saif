@@ -83,8 +83,21 @@ python pipeline/scripts/generate_heatmap.py
 
 O processo usa os microdados de 2026 de `SPDadosCriminais` ou
 `CelularesSubtraidos`. A prioridade é de `SPDadosCriminais`, inclusive
-quando a natureza vem em `RUBRICA`. O retângulo geográfico cobre parte da
-Grande São Paulo e pode incluir municípios vizinhos.
+quando a natureza vem em `RUBRICA`. A publicação padrão cobre o **município de
+São Paulo**. A CLI começa pelo envelope que inclui o extremo sul e testa as
+coordenadas contra a [malha municipal simplificada do IBGE](https://servicodados.ibge.gov.br/api/v3/malhas/municipios/3550308?formato=application%2Fvnd.geo%2Bjson&qualidade=maxima)
+de [São Paulo, código 3550308](https://www.ibge.gov.br/cidades-e-estados/sp/sao-paulo/historico.html).
+Quando `CIDADE` está preenchida, ela também precisa indicar a capital.
+O relatório separa registros fora do envelope (`geo_out_of_bbox`) e
+divergências de município dentro do envelope (`geo_out_of_municipality`).
+O contorno é simplificado e pode afetar pontos próximos às divisas.
+
+O [GeoJSON do IBGE](saifen_pipeline/geo/3550308.geojson) faz parte do
+pacote e o SHA-256 do arquivo entra na identificação da execução.
+A reprodução local dispensa consultas externas. Para atualizar a malha,
+substitua o arquivo pela resposta da mesma API em qualidade máxima,
+confira se o envelope ainda a contém e rode os testes e `npm run train`.
+Use `preprocess --no-bbox` para examinar os microdados sem o filtro municipal.
 
 O dataset de risco exclui natureza vazia, perda, extravio, registros
 identificados como não criminais, localização e entrega de veículos ou
@@ -101,22 +114,26 @@ KDE e a carga de ocorrências no Supabase.
 
 ## Avaliação temporal
 
-A grade fixa de São Paulo inclui células vazias. O treino usa os meses
+A grade de avaliação inclui as células que tocam o município, mesmo
+vazias, para não inflar a taxa de acerto com regiões de outras cidades.
+O treino usa os meses
 anteriores, a validação usa o penúltimo mês e o teste usa o último. Para
 bases mais curtas, o corte usa datas inteiras. Hit Rate@10% é a parcela
 de ocorrências do período nas 10% de células com maior score. Para MAE e
 RMSE, a quantidade estimada de ocorrências vem da taxa diária do treino.
 
 Comparação reproduzida com `CelularesSubtraidos_2026.xlsx` de janeiro
-a abril de 2026. Foram 48.342 ocorrências após limpeza, com 22.981
-em janeiro e fevereiro para treino, 12.605 em março para validação e
-12.756 em abril para teste.
+a abril de 2026. Foram 41.731 ocorrências após limpeza, com 19.937
+em janeiro e fevereiro para treino, 10.831 em março para validação e
+10.963 em abril para teste. A avaliação cobre 3.459 células. Com a
+mudança de território, os valores não são diretamente comparáveis
+aos do recorte retangular anterior.
 
 | Modelo | Hit Rate@10% na validação | Hit Rate@10% no teste |
 |---|---:|---:|
-| Contagem por célula | 54,5% | 56,9% |
-| KDE Scott | 48,2% | 51,2% |
-| KDE 250 m | 54,2% | 56,1% |
+| Contagem por célula | 58,0% | 59,7% |
+| KDE Scott | 48,7% | 53,9% |
+| KDE 250 m | 57,0% | 59,8% |
 
 `evaluate --compare` escolhe o candidato KDE pela validação e avalia esse
 candidato, Scott e a contagem no teste. `update` usa 250 m por padrão.
@@ -124,13 +141,38 @@ O kernel métrico usa um índice espacial para avaliar vizinhos a até cinco
 vezes a largura do kernel. O mapa representa a incidência observada de
 BOs georreferenciados.
 
-O JSON geral passou de 10.000 para 5.000 pontos (515.148 para 143.729
-bytes, sem compressão, na mesma fonte). A exportação distribui pontos
-entre células ocupadas e arredonda coordenadas para cinco casas decimais
-e pesos para quatro. O limite de publicação é separado da amostra usada
-no treino. `update --bandwidth scott` restaura a seleção de largura anterior.
-Cada polígono da grade KDE corresponde ao centro onde o modelo calculou
-a densidade. Os limites externos coincidem com a área da grade.
+Por padrão, o KDE usa todos os BOs elegíveis. `--sample-max` limita o
+treino opcionalmente. A exportação exibe até 5.000 coordenadas distintas
+no JSON geral. BOs coincidentes contribuem para o ajuste individualmente,
+mas a coordenada aparece uma só vez. A seleção prioriza um ponto real por
+célula ocupada, em grades progressivamente mais amplas quando o orçamento
+é pequeno. Na fonte de janeiro a abril, as 2.074 células ocupadas de
+0,0065° têm pelo menos um representante no JSON geral, inclusive em
+Parelheiros. Coordenadas têm cinco casas decimais e pesos, quatro.
+`meta.incident_count` informa o total de BOs elegíveis da fatia, `count`
+informa quantos pontos o cliente recebe e `weight` é a densidade relativa
+ao pico da fatia. Os pesos não devem ser somados para estimar o número de BOs.
+
+## Grade para consulta local
+
+O comando `update` com KDE publica a [grade compacta](../shared/README.md#heatmap_gridjson)
+da fatia geral e a inclui no inventário verificado por SHA-256.
+O cálculo ocorre na CLI a partir dos BOs, antes da redução para 5.000
+pontos. A resolução padrão é de 200 × 200 células de aproximadamente
+240 × 367 m. A grade e os pontos dividem os escores pelo pico avaliado
+nas coordenadas de treino. A densidade entre observações pode superar
+esse pico e é limitada a 1. A normalização é independente da quantidade
+de pontos exibidos e da resolução escolhida.
+
+O GeoJSON para PostGIS retém células com centro no município e densidade
+relativa a partir de 0,001. O JSON compacto preserva também os pesos
+menores. O campo `nearest_m` mede a distância aproximada entre cada centro
+e o BO elegível mais próximo, na mesma projeção local usada pelo KDE.
+O raio local de 500 m é independente do alcance computacional do kernel
+de 250 m, truncado em cinco vezes sua largura. A máscara identifica
+separadamente células fora do município e sem suporte do kernel.
+Células nas divisas podem cruzar o contorno. A ausência de ponto ou
+célula não garante ausência de ocorrências.
 
 ## Publicação opcional no Supabase
 

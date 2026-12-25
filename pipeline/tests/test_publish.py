@@ -138,11 +138,51 @@ def test_point_budget_changes_the_published_run_without_changing_the_fit(workspa
     assert update("--point-max", "5") == 0
     first = manifest()
     path = workspace / "heatmaps/heatmap_points.json"
-    assert json.loads(path.read_text())["count"] == 5
+    points = json.loads(path.read_text())
+    assert points["count"] == 5
+    assert points["meta"]["sample_max"] == 20
+    assert points["meta"]["incident_count"] == 40
+    grid_path = workspace / publish.COMPACT_GRID
+    grid = json.loads(grid_path.read_text())
 
     assert update("--point-max", "8") == 0
-    assert json.loads(path.read_text())["count"] == 8
+    points = json.loads(path.read_text())
+    assert points["count"] == 8
+    assert points["meta"]["incident_count"] == 40
     assert manifest()["fingerprint"] != first["fingerprint"]
+    second = json.loads(grid_path.read_text())
+    assert second["values"] == grid["values"]
+    assert second["nearest_m"] == grid["nearest_m"]
+
+
+def test_compact_grid_fails_closed_on_mixed_source_dimensions_or_coverage(workspace):
+    assert update() == 0
+    grid = json.loads((workspace / publish.COMPACT_GRID).read_text())
+    summary = json.loads((workspace / "summary.json").read_text())
+    sha = manifest()["source_sha256"]
+    with pytest.raises(ValueError, match="fonte"):
+        publish.validate_compact_grid(grid, summary, "0" * 64)
+    with pytest.raises(ValueError, match="Dimensões"):
+        publish.validate_compact_grid({**grid, "values": grid["values"][:-1]}, summary, sha)
+    with pytest.raises(ValueError, match="Máscaras"):
+        publish.validate_compact_grid(
+            {**grid, "nearest_m": [0] * len(grid["values"])}, summary, sha
+        )
+    grid["values"][0] = grid["scale"] + 1
+    with pytest.raises(ValueError, match="inválida"):
+        publish.validate_compact_grid(grid, summary, sha)
+
+
+def test_compact_grid_and_general_slice_require_the_same_fit(workspace):
+    assert update() == 0
+    info = manifest()
+    path = workspace / "heatmaps/heatmap_points.json"
+    points = json.loads(path.read_text())
+    assert points["meta"]["source_sha256"] == info["source_sha256"]
+    points["meta"]["bandwidth_m"] = 500
+    path.write_text(json.dumps(points))
+    with pytest.raises(ValueError, match="incompatível"):
+        publish._validate(workspace, set(info["artifacts"]), info)
 
 
 def test_remote_publication_uses_complete_validated_snapshot(workspace, monkeypatch):

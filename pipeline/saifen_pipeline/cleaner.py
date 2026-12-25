@@ -5,7 +5,7 @@ Responsabilidades:
     1. Adaptar produto (celulares | spdados) para colunas canônicas.
     2. Marcar geo_quality sem imputar coordenadas.
     3. Padronizar tipo de crime e período do dia.
-    4. Filtrar ano-fonte e bbox da capital.
+    4. Filtrar ano-fonte e município da capital.
     5. Dedup por boletim.
 """
 
@@ -18,7 +18,7 @@ from typing import Final
 
 import pandas as pd
 
-from saifen_pipeline import config
+from saifen_pipeline import config, spatial
 from saifen_pipeline.adapters import detect_adapter
 
 # Rubricas de perda, registro administrativo ou acidente sem crime declarado.
@@ -124,9 +124,7 @@ def _is_sao_paulo_city(value: object) -> bool:
     if not isinstance(value, str):
         return True
     v = value.upper().replace("Ã", "A").replace("Á", "A").replace(".", "").replace(" ", "")
-    return (
-        v in {"SAOPAULO", "SPAULO", "SAOPAULO/SP", "SÃOPAULO"} or "SAOPAULO" in v or v in {"SPAULO"}
-    )
+    return v in {"", "SAOPAULO", "SPAULO", "SAOPAULO/SP", "SPAULO/SP"}
 
 
 def _tag_geo_quality(
@@ -144,6 +142,14 @@ def _tag_geo_quality(
         min_lng, min_lat, max_lng, max_lat = bbox
         inside = lat.between(min_lat, max_lat) & lng.between(min_lng, max_lng)
         quality.loc[(~missing) & (~zero) & (~inside)] = "out_of_bbox"
+        if bbox == config.SP_BBOX:
+            candidates = df.loc[inside]
+            within = spatial.in_capital(
+                candidates["lng"].to_numpy(dtype=float), candidates["lat"].to_numpy(dtype=float)
+            )
+            # Em planilhas sem CIDADE, a malha continua sendo obrigatória.
+            matches = candidates["city"].map(_is_sao_paulo_city).to_numpy(dtype=bool)
+            quality.loc[candidates.index[~(within & matches)]] = "out_of_municipality"
     return quality
 
 
@@ -209,6 +215,7 @@ def clean(
         "geo_missing": int((df["geo_quality"] == "missing").sum()),
         "geo_zero": int((df["geo_quality"] == "zero").sum()),
         "geo_out_of_bbox": int((df["geo_quality"] == "out_of_bbox").sum()),
+        "geo_out_of_municipality": int((df["geo_quality"] == "out_of_municipality").sum()),
     }
 
     if source_year is not None:
@@ -241,7 +248,19 @@ def clean(
     out.attrs["drop_rate"] = 1 - len(out) / max(rows_in, 1)
     out.attrs["drop_reasons"] = drop_reasons
     out.attrs["source"] = adapter.name
+    if heatmap_ready and bbox == config.SP_BBOX:
+        out.attrs["municipality_ibge"] = config.SP_IBGE
     return out
+
+
+def occurrence_date_range(df: pd.DataFrame) -> dict[str, str | None]:
+    dates = df.get("occurred_at")
+    start = dates.min() if dates is not None else pd.NaT
+    end = dates.max() if dates is not None else pd.NaT
+    return {
+        "min": str(start) if pd.notna(start) else None,
+        "max": str(end) if pd.notna(end) else None,
+    }
 
 
 def summarize(df_clean: pd.DataFrame) -> dict:
@@ -253,8 +272,6 @@ def summarize(df_clean: pd.DataFrame) -> dict:
     top_brands: dict = {}
     if n and "phone_brand" in df_clean.columns:
         top_brands = df_clean["phone_brand"].dropna().value_counts().head(10).to_dict()
-    date_min = df_clean["occurred_at"].min() if n else pd.NaT
-    date_max = df_clean["occurred_at"].max() if n else pd.NaT
     bbox_actual = [None, None, None, None]
     if n and df_clean["lng"].notna().any():
         bbox_actual = [
@@ -270,12 +287,10 @@ def summarize(df_clean: pd.DataFrame) -> dict:
         "by_period": {str(k): int(v) for k, v in by_period.items()},
         "top_neighborhoods": {k: int(v) for k, v in top_neigh.items() if k is not None},
         "top_phone_brands": {str(k): int(v) for k, v in top_brands.items()},
-        "date_range": {
-            "min": str(date_min) if pd.notna(date_min) else None,
-            "max": str(date_max) if pd.notna(date_max) else None,
-        },
+        "date_range": occurrence_date_range(df_clean),
         "bbox": bbox_actual,
         "drop_reasons": df_clean.attrs.get("drop_reasons", {}),
         "source": df_clean.attrs.get("source"),
+        "municipality_ibge": df_clean.attrs.get("municipality_ibge"),
         "disclaimer": config.DISCLAIMER,
     }

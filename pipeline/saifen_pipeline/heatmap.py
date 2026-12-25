@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from saifen_pipeline import config, exporter
+from saifen_pipeline import config, exporter, spatial
 from saifen_pipeline.log import log_event
 from saifen_pipeline.models.base import SpatialModel
 
@@ -35,9 +35,16 @@ def generate_artifacts(
         raise ValueError("O limite de pontos deve ser positivo.")
     dest = output_dir or config.HEATMAP_DIR
     outputs: list[Path] = []
+    source_metadata = {
+        key: df.attrs[key] for key in ("source_sha256", "municipality_ibge") if key in df.attrs
+    }
 
     def write_points(
-        fitted: SpatialModel, limit: int, crime_type: str = "all", period: str = "all"
+        fitted: SpatialModel,
+        limit: int,
+        incidents: int,
+        crime_type: str = "all",
+        period: str = "all",
     ) -> None:
         suffix = "" if crime_type == "all" else f"__{crime_type}"
         if period != "all":
@@ -49,7 +56,12 @@ def generate_artifacts(
                 dest / f"heatmap_points{suffix}.json",
                 crime_type=crime_type,
                 period=period,
-                extra_meta=fitted.params(),
+                extra_meta={
+                    **fitted.params(),
+                    **source_metadata,
+                    "incident_count": incidents,
+                    "weight": "relative_kde" if fitted.name == "kde" else "relative_cell_count",
+                },
             )
         )
         log_event("heatmap.points", count=len(points), crime_type=crime_type, period=period)
@@ -62,15 +74,27 @@ def generate_artifacts(
         except ValueError:
             log_event("heatmap.slice_skip", crime_type=crime_type, period=period, count=len(subset))
             return
-        write_points(fitted, limit, crime_type, period)
+        write_points(fitted, limit, len(subset), crime_type, period)
 
-    write_points(model, sample_max)
+    write_points(model, sample_max, len(df))
     if write_grid:
         grid = model.predict_grid(bbox=config.SP_BBOX)
+        mask = None
+        if df.attrs.get("municipality_ibge") == config.SP_IBGE:
+            mask = spatial.in_capital(grid.xi[None, :], grid.yi[:, None])
         outputs.append(
-            exporter.write_heatmap_grid(grid, dest / "heatmap_grid.geojson", min_density)
+            exporter.write_heatmap_grid(grid, dest / "heatmap_grid.geojson", min_density, mask)
         )
-        log_event("heatmap.grid", cells=int((grid.zi >= min_density).sum()))
+        if model.name == "kde":
+            outputs.append(
+                exporter.write_compact_grid(
+                    grid, df, dest / "heatmap_grid.json", model.params(), mask
+                )
+            )
+        included = grid.zi >= min_density
+        if mask is not None:
+            included &= mask
+        log_event("heatmap.grid", cells=int(included.sum()))
 
     if per_type and "crime_type" in df.columns:
         for crime_type in config.HEATMAP_CRIME_TYPES:

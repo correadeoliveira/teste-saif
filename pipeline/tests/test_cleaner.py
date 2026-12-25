@@ -78,6 +78,33 @@ def test_clean_drops_invalid_rows():
     assert set(df["crime_type"]) == {"furto", "roubo"}
 
 
+def test_capital_uses_ibge_boundary_and_rejects_conflicting_city():
+    template = _fake_raw().iloc[0].to_dict()
+    raw = pd.DataFrame(
+        [
+            {**template, "NUM_BO": name, "LATITUDE": lat, "LONGITUDE": lng, "CIDADE": city}
+            for name, lat, lng, city in (
+                ("Parelheiros", -23.827, -46.727, "São Paulo"),
+                ("Itaquera", -23.539, -46.455, "S.PAULO"),
+                ("Brasilândia", -23.449, -46.689, "São Paulo/SP"),
+                ("Butantã", -23.573, -46.709, None),
+                ("Osasco", -23.532, -46.791, "S.PAULO"),
+                ("Guarulhos", -23.454, -46.533, None),
+                ("Cidade divergente", -23.55, -46.63, "OSASCO"),
+            )
+        ]
+    )
+    capital = cleaner.clean(raw)
+    assert capital["bo_number"].tolist() == ["Parelheiros", "Itaquera", "Brasilândia", "Butantã"]
+    assert capital.attrs["drop_reasons"]["geo_out_of_municipality"] == 3
+    assert cleaner.summarize(capital)["municipality_ibge"] == "3550308"
+    full = cleaner.clean(raw, heatmap_ready=False)
+    assert (full["geo_quality"] == "out_of_municipality").sum() == 3
+    unrestricted = cleaner.clean(raw, bbox=None)
+    assert len(unrestricted) == len(raw)
+    assert cleaner.summarize(unrestricted)["municipality_ibge"] is None
+
+
 def test_period_mapping_from_hour():
     df = cleaner.clean(_fake_raw(), bbox=config.SP_BBOX)
     periods = dict(zip(df["bo_number"], df["period"]))

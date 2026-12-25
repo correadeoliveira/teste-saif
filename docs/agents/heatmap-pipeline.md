@@ -86,9 +86,18 @@ métrica, o corte temporal e os resultados na fonte 2026.
 Use `--bandwidth-m` para ajustar o alcance do kernel em metros. Use
 `--bandwidth scott` para reproduzir a configuração anterior. `--bandwidth`
 também aceita `silverman` ou um fator numérico de covariância.
-`--sample-max` controla a amostra de treino e `--point-max` define o limite
+Por padrão, a CLI recorta a capital com a malha do IBGE 3550308 e
+ajusta o KDE com todos os BOs elegíveis. O SHA-256 da malha também
+participa do fingerprint. `--sample-max` limita o treino opcionalmente
+e `--point-max` define o limite
 de pontos no JSON geral. Os recortes por tipo e por tipo e período usam
 até metade e um quarto desse limite, respectivamente.
+
+O KDE também publica `shared/heatmaps/heatmap_grid.json`, a grade
+geral com máscara municipal e distância ao BO elegível mais próximo.
+Ela é calculada antes do corte de densidade do GeoJSON e independe do
+limite de pontos de exibição. O [contrato da grade](../../shared/README.md#heatmap_gridjson)
+explica o índice, os valores reservados e a cobertura da consulta local.
 
 ## Recuperação e CI
 

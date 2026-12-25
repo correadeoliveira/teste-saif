@@ -19,6 +19,7 @@ A escolha do bandwidth segue a regra de Scott por padrão; aceita
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Literal
 
 import numpy as np
@@ -27,7 +28,7 @@ from scipy.spatial import cKDTree
 from scipy.spatial.distance import cdist
 from scipy.stats import gaussian_kde
 
-from saifen_pipeline import config
+from saifen_pipeline import config, spatial
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,8 @@ class KDEGrid:
     bbox: tuple[float, float, float, float]
     bandwidth: float
     n_points: int
+    support_radius_m: float | None = None
+    normalization_peak: float | None = None
 
     @property
     def cell_size_deg(self) -> tuple[float, float]:
@@ -48,9 +51,9 @@ class KDEGrid:
         return (dx, dy)
 
 
-def normalize_density(density: np.ndarray) -> np.ndarray:
-    peak = density.max()
-    return density / peak if peak > 0 else np.zeros_like(density)
+def normalize_density(density: np.ndarray, peak: float) -> np.ndarray:
+    # Entre observações o kernel pode exceder ligeiramente o pico observado.
+    return np.clip(density / peak, 0, 1) if peak > 0 else np.zeros_like(density)
 
 
 class FittedKDE:
@@ -80,13 +83,16 @@ class FittedKDE:
             raise ValueError("KDE requer coordenadas finitas.")
         self.kde = None
         self.metric_tree: cKDTree | None = None
+        self.support_radius_m: float | None = None
         if bandwidth_m is not None:
             if not np.isfinite(bandwidth_m) or bandwidth_m <= 0:
                 raise ValueError("Bandwidth em metros deve ser positivo e finito.")
-            self.metric_points = self._to_meters(self.points)
+            self.metric_points = spatial.to_meters(self.points)
             self.factor = bandwidth_m
             if bandwidth_m <= 1000:
                 self.metric_tree = cKDTree(self.metric_points)
+                # A cinco sigmas, cada contribuição omitida é menor que 0,000004.
+                self.support_radius_m = 5 * self.factor
         else:
             if not isinstance(bandwidth, str) and (not np.isfinite(bandwidth) or bandwidth <= 0):
                 raise ValueError("Bandwidth KDE deve ser um fator positivo e finito.")
@@ -96,11 +102,16 @@ class FittedKDE:
                 raise ValueError("Amostra KDE colinear ou com variância insuficiente.") from exc
             self.factor = float(self.kde.factor)
 
-    @staticmethod
-    def _to_meters(points: np.ndarray) -> np.ndarray:
-        lat, lng = config.SP_CENTER
-        scale = np.array([111_320.0 * np.cos(np.deg2rad(lat)), 111_320.0])
-        return (points - [lng, lat]) * scale
+    @cached_property
+    def training_scores(self) -> np.ndarray:
+        """Uma referência por ajuste, independente do orçamento de exibição ou resolução."""
+        distinct, inverse = np.unique(self.points, axis=0, return_inverse=True)
+        lngs, lats = distinct.T
+        return self.score(lats, lngs)[inverse.ravel()]
+
+    @cached_property
+    def normalization_peak(self) -> float:
+        return float(self.training_scores.max())
 
     def score(self, lats: np.ndarray, lngs: np.ndarray) -> np.ndarray:
         points = np.column_stack((lngs, lats))
@@ -108,7 +119,7 @@ class FittedKDE:
             return self.kde(points.T)
 
         # The constant kernel denominator cancels when scores are normalized.
-        metric_points = self._to_meters(points)
+        metric_points = spatial.to_meters(points)
         if self.metric_tree is not None:
             return self._score_neighbors(metric_points, self.metric_tree)
 
@@ -124,8 +135,7 @@ class FittedKDE:
         return scores
 
     def _score_neighbors(self, points: np.ndarray, tree: cKDTree) -> np.ndarray:
-        # At 5 sigma an omitted kernel contributes less than four millionths.
-        radius = 5 * self.factor
+        radius = self.support_radius_m
         chunk_size = max(1, min(128, 500_000 // tree.n))
         scores = np.empty(len(points))
         for start in range(0, len(points), chunk_size):
@@ -138,18 +148,29 @@ class FittedKDE:
         return scores
 
     def point_heatmap(self, sample_max: int | None) -> list[list[float]]:
-        points = self.points
-        if sample_max is not None and len(points) > sample_max:
-            order = np.random.default_rng(self.seed).permutation(len(points))
-            cells = np.floor((points[order] - np.array(config.SP_BBOX[:2])) / config.GRID_CELL_DEG)
-            _, first = np.unique(cells, axis=0, return_index=True)
-            representatives = order[np.sort(first)]
-            remaining = np.delete(order, first)[: max(0, sample_max - len(first))]
-            points = points[np.concatenate((representatives, remaining))[:sample_max]]
-        if not len(points):
+        # BOs coincidentes já contribuem individualmente para o ajuste. Repetir
+        # a coordenada no JSON somaria a mesma densidade de novo no mapa.
+        rounded = self.points.round(5)
+        _, unique = np.unique(rounded, axis=0, return_index=True)
+        indices = np.sort(unique)
+        if sample_max is not None and len(indices) > sample_max:
+            order = np.random.default_rng(self.seed).permutation(len(indices))
+            offsets = rounded[indices[order]] - config.SP_BBOX[:2]
+            # Priorize um ponto real por célula ocupada. As escalas encaixadas
+            # preservam esse critério mesmo em fatias com orçamento menor.
+            priority = np.zeros(len(indices), dtype=int)
+            for level, scale in enumerate((0.5, 1, 2, 4, 8), start=1):
+                cells = np.floor(offsets / (config.GRID_CELL_DEG * scale))
+                _, first = np.unique(cells, axis=0, return_index=True)
+                priority[first] = level
+                if len(first) <= sample_max:
+                    break
+            selected = np.argsort(-priority, kind="stable")[:sample_max]
+            indices = indices[order[selected]]
+        if not len(indices):
             return []
-        lngs, lats = points.T
-        weights = normalize_density(self.score(lats, lngs))
+        lngs, lats = self.points[indices].T
+        weights = normalize_density(self.training_scores[indices], self.normalization_peak)
         return np.column_stack((lats, lngs, weights)).tolist()
 
     def grid_density(self, bbox: tuple[float, float, float, float], grid_size: int) -> KDEGrid:
@@ -164,10 +185,12 @@ class FittedKDE:
         return KDEGrid(
             xi=xi,
             yi=yi,
-            zi=normalize_density(scores).astype(np.float32),
+            zi=normalize_density(scores, self.normalization_peak).astype(np.float32),
             bbox=bbox,
             bandwidth=self.factor,
             n_points=self.n_points,
+            support_radius_m=self.support_radius_m,
+            normalization_peak=self.normalization_peak,
         )
 
 

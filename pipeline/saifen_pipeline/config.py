@@ -34,9 +34,11 @@ SCHEMA_DIR: Path = PIPELINE_DIR / "saifen_pipeline" / "schema"
 for _d in (RAW_DIR, PROCESSED_DIR, FEATURES_DIR, OUTPUT_DIR, HEATMAP_DIR, RUNS_DIR):
     _d.mkdir(parents=True, exist_ok=True)
 
-# ─── Bounding box: São Paulo capital (área útil do MVP) ────────────
-# (min_lng, min_lat, max_lng, max_lat) — formato GeoJSON
-SP_BBOX: tuple[float, float, float, float] = (-46.83, -23.78, -46.36, -23.39)
+# Envelope da malha de São Paulo capital, arredondado para fora.
+# O recorte final usa o polígono do IBGE, inclusive no extremo sul.
+SP_IBGE = "3550308"
+SP_BOUNDARY = Path(__file__).parent / "geo" / f"{SP_IBGE}.geojson"
+SP_BBOX: tuple[float, float, float, float] = (-46.83, -24.01, -46.36, -23.35)
 SP_CENTER: tuple[float, float] = (-23.5505, -46.6333)  # (lat, lng)
 
 # ─── Schema da SSP-SP ──────────────────────────────────────────────
@@ -70,13 +72,14 @@ TIME_SLOTS = {
 KDE_GRID_SIZE: int = 200  # 200x200 células no GeoJSON grid
 KDE_BANDWIDTH: str | float = "scott"  # 'scott' | 'silverman' | float
 KDE_DEPLOY_BANDWIDTH_M: float = 250.0
+KDE_LOCAL_RADIUS_M: int = 500
 HEATMAP_POINT_MAX: int = 5_000
-KDE_MIN_DENSITY: float = 0.05  # threshold para descartar células vazias (mantém payload enxuto)
+KDE_MIN_DENSITY: float = 0.001  # mantém áreas de baixa densidade, inclusive fora do centro
 
 # Grade ~H3 res 8 (~0,7 km²). 0.0065° ≈ 720 m na latitude de SP.
 GRID_CELL_DEG: float = 0.0065
 SOURCE_YEAR: int = 2026
-PIPELINE_VERSION: str = "0.5.0"
+PIPELINE_VERSION: str = "0.7.0"
 
 DISCLAIMER: str = (
     "Incidência observada de boletins de ocorrência georreferenciados. "

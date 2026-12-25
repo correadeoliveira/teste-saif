@@ -22,7 +22,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from saifen_pipeline import config
+from saifen_pipeline import cleaner, config, spatial
 from saifen_pipeline.kde import KDEGrid
 
 
@@ -65,6 +65,7 @@ def write_heatmap_points(
 def grid_to_geojson(
     grid: KDEGrid,
     min_density: float = config.KDE_MIN_DENSITY,
+    mask: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """
     Converte um KDEGrid em FeatureCollection de quadrículas (Polygon).
@@ -83,7 +84,7 @@ def grid_to_geojson(
     for i in range(len(yi)):
         for j in range(len(xi)):
             d = float(zi[i, j])
-            if d < min_density:
+            if d < min_density or (mask is not None and not mask[i, j]):
                 continue
             features.append(
                 {
@@ -123,13 +124,69 @@ def write_heatmap_grid(
     grid: KDEGrid,
     path: Path | None = None,
     min_density: float = config.KDE_MIN_DENSITY,
+    mask: np.ndarray | None = None,
 ) -> Path:
     if path is None:
         path = config.HEATMAP_DIR / "heatmap_grid.geojson"
-    fc = grid_to_geojson(grid, min_density=min_density)
+    fc = grid_to_geojson(grid, min_density=min_density, mask=mask)
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(fc, ensure_ascii=False, separators=(",", ":")))
+    return path
+
+
+def write_compact_grid(
+    grid: KDEGrid,
+    df: pd.DataFrame,
+    path: Path,
+    model_params: dict,
+    mask: np.ndarray | None,
+) -> Path:
+    """Grade KDE completa para consulta local, antes do corte do GeoJSON."""
+    outside, nodata, scale = -2, -1, 1_000_000
+    # Não confundir um valor positivo muito pequeno, arredondado para zero,
+    # com uma célula sem nenhuma observação alcançada pelo kernel.
+    values = np.rint(grid.zi.astype(float) * scale).astype(np.int32)
+    values[grid.zi <= 0] = nodata
+    # Arredondar para cima mantém o teste nearest_m <= 500 conservador.
+    nearest = np.ceil(spatial.nearest_incident_m(df, grid.xi, grid.yi)).astype(np.int32)
+    if mask is not None:
+        values[~mask] = outside
+        nearest[~mask] = outside
+    payload = {
+        "meta": _meta(
+            {
+                **model_params,
+                "source": df.attrs.get("source"),
+                "source_file": df.attrs.get("source_file"),
+                "source_year": df.attrs.get("source_year"),
+                "source_sha256": df.attrs.get("source_sha256"),
+                "date_range": cleaner.occurrence_date_range(df),
+                "incident_count": len(df),
+                "municipality_ibge": df.attrs.get("municipality_ibge"),
+                "crime_type": "all",
+                "period": "all",
+                "weight": "relative_kde",
+                "normalization_peak": grid.normalization_peak,
+                "support_radius_m": grid.support_radius_m,
+                "local_radius_m": config.KDE_LOCAL_RADIUS_M,
+                "order": "south_to_north_west_to_east",
+            }
+        ),
+        "bbox": list(grid.bbox),
+        "width": len(grid.xi),
+        "height": len(grid.yi),
+        "scale": scale,
+        "outside": outside,
+        "nodata": nodata,
+        "values": values.ravel().tolist(),
+        "nearest_m": nearest.ravel().tolist(),
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False),
+        encoding="utf-8",
+    )
     return path
 
 

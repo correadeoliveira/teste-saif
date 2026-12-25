@@ -1,70 +1,72 @@
 {
   "meta": {
     "generator": "saifen_pipeline",
-    "generated_at": "2026-12-23T02:12:16+00:00",
-    "version": "0.5.0",
+    "generated_at": "2026-12-25T17:17:50+00:00",
+    "version": "0.7.0",
     "disclaimer": "Incidência observada de boletins de ocorrência georreferenciados. Não é probabilidade individual nem a estatística oficial RES 160/516."
   },
-  "total_incidents": 48342,
+  "total_incidents": 41731,
   "by_crime_type": {
-    "furto": 28533,
-    "roubo": 19101,
-    "outros": 708
+    "furto": 25693,
+    "roubo": 15469,
+    "outros": 569
   },
   "by_period": {
-    "noite": 17660,
-    "tarde": 13453,
-    "manha": 10005,
-    "madrugada": 7058,
-    "None": 166
+    "noite": 15199,
+    "tarde": 11777,
+    "manha": 8619,
+    "madrugada": 6000,
+    "None": 136
   },
   "top_neighborhoods": {
     "PINHEIROS": 2043,
-    "BELA VISTA": 1146,
-    "VILA MARIANA": 1103,
-    "CENTRO": 1101,
+    "BELA VISTA": 1137,
+    "VILA MARIANA": 1101,
     "SANTO AMARO": 995,
     "REPUBLICA": 955,
     "CONSOLACAO": 889,
     "ITAIM BIBI": 873,
     "BARRA FUNDA": 859,
     "JARDIM PAULISTA": 779,
-    "CAPAO REDONDO": 743,
+    "CAPAO REDONDO": 737,
     "SANTANA": 706,
     "SANTA CECILIA": 691,
     "CONSOLAÇÃO": 677,
-    "LIBERDADE": 659
+    "LIBERDADE": 659,
+    "BRÁS": 655
   },
   "top_phone_brands": {
-    "Apple": 21826,
-    "Samsung": 13509,
-    "Motorola": 7067,
-    "Xiaomi": 3826,
-    "Outros": 1802,
-    "LG": 125,
-    "Positivo": 45,
-    "Asus": 39,
-    "Huawei": 21,
-    "Nokia": 21
+    "Apple": 19889,
+    "Samsung": 11442,
+    "Motorola": 5555,
+    "Xiaomi": 3136,
+    "Outros": 1454,
+    "LG": 102,
+    "Asus": 36,
+    "Positivo": 33,
+    "Nokia": 19,
+    "Huawei": 18
   },
   "date_range": {
     "min": "2026-01-01 00:00:00",
     "max": "2026-04-30 00:00:00"
   },
   "bbox": [
-    -46.8299224,
-    -23.7797848,
-    -46.3600511,
-    -23.3900325821598
+    -46.8211217379999,
+    -23.8990415,
+    -46.3661988109999,
+    -23.3574028
   ],
   "drop_reasons": {
     "geo_missing": 14586,
     "geo_zero": 7237,
-    "geo_out_of_bbox": 25869,
+    "geo_out_of_bbox": 24204,
+    "geo_out_of_municipality": 13289,
     "outside_source_year": 3887,
-    "excluded_nature": 9327,
-    "duplicate_bo": 8378
+    "excluded_nature": 6841,
+    "duplicate_bo": 6205
   },
   "source": "celulares",
+  "municipality_ibge": "3550308",
   "disclaimer": "Incidência observada de boletins de ocorrência georreferenciados. Não é probabilidade individual nem a estatística oficial RES 160/516."
 }

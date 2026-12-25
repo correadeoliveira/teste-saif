@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "saifen-pipeline"
-version = "0.5.0"
+version = "0.7.0"
 description = "SAIFEN — Urban risk analysis pipeline (SSP-SP xlsx → heatmap artifacts)"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -48,7 +48,7 @@ include = ["saifen_pipeline*"]
 exclude = ["tests*", "notebooks*", "scripts*"]
 
 [tool.setuptools.package-data]
-saifen_pipeline = ["schema/*.json"]
+saifen_pipeline = ["schema/*.json", "geo/*.geojson"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

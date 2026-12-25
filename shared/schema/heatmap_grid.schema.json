@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://saifen.local/schema/heatmap_grid.json",
+  "title": "SAIFEN KDE regular grid",
+  "type": "object",
+  "required": ["meta", "bbox", "width", "height", "scale", "outside", "nodata", "values", "nearest_m"],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": [
+        "generator", "version", "generated_at", "name", "crime_type", "period",
+        "source", "source_file", "source_year", "source_sha256", "date_range", "municipality_ibge",
+        "incident_count", "weight", "bandwidth_m", "support_radius_m", "local_radius_m",
+        "normalization", "normalization_peak", "order"
+      ],
+      "properties": {
+        "generator": { "const": "saifen_pipeline" },
+        "version": { "type": "string", "minLength": 1 },
+        "generated_at": { "type": "string", "minLength": 1 },
+        "name": { "const": "kde" },
+        "crime_type": { "const": "all" },
+        "period": { "const": "all" },
+        "source": { "type": "string", "minLength": 1 },
+        "source_file": { "type": "string", "minLength": 1 },
+        "source_year": { "type": "integer" },
+        "source_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "date_range": {
+          "type": "object",
+          "required": ["min", "max"],
+          "properties": {
+            "min": { "type": ["string", "null"] },
+            "max": { "type": ["string", "null"] }
+          }
+        },
+        "municipality_ibge": { "type": ["string", "null"], "pattern": "^[0-9]{7}$" },
+        "incident_count": { "type": "integer", "minimum": 3 },
+        "weight": { "const": "relative_kde" },
+        "normalization": { "const": "training_peak" },
+        "normalization_peak": { "type": "number", "exclusiveMinimum": 0 },
+        "bandwidth_m": { "type": ["number", "null"], "exclusiveMinimum": 0 },
+        "support_radius_m": { "type": ["number", "null"], "exclusiveMinimum": 0 },
+        "local_radius_m": { "type": "integer", "minimum": 1 },
+        "order": { "const": "south_to_north_west_to_east" }
+      }
+    },
+    "bbox": { "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "number" } },
+    "width": { "type": "integer", "minimum": 2 },
+    "height": { "type": "integer", "minimum": 2 },
+    "scale": { "const": 1000000 },
+    "outside": { "const": -2 },
+    "nodata": { "const": -1 },
+    "values": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": -2, "maximum": 1000000 }
+    },
+    "nearest_m": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": -2, "not": { "const": -1 } }
+    }
+  }
+}

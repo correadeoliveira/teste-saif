@@ -9,15 +9,23 @@
 shared/
 ├── schema/                      # JSON Schema (CI) — não quebrar sem bump
 │   ├── heatmap_points.schema.json
+│   ├── heatmap_grid.schema.json
 │   ├── current_run.schema.json
 │   └── behavior_model.schema.json
 ├── summary.json
 ├── current_run.json
 ├── heatmaps/
+├── mobility/                    # cadastros municipais e contagens da CET
 ├── web/                         # loader e telemetria do heatmap
 ├── runs/<run_id>/               # gitignored
 └── behavior/
 ```
+
+### `mobility/`
+
+O [guia municipal](mobility/README.md) registra as fontes, licenças,
+cobertura, comandos de atualização e limites de uso dos dados de São Paulo.
+A atualização desses arquivos é independente do treino KDE.
 
 ### `behavior/motion_model.json`
 
@@ -84,7 +92,8 @@ legíveis e são substituídos no primeiro `update` com a versão atual.
 
 ```json
 {
-  "meta":   { "generator": "saifen_pipeline", "generated_at": "...", "version": "0.5.0",
+  "meta":   { "generator": "saifen_pipeline", "generated_at": "...", "version": "0.7.0",
+              "municipality_ibge": "3550308", "incident_count": 41731, "weight": "relative_kde",
               "crime_type": "all|furto|roubo|outros", "period": "all|..." },
   "count":  5000,
   "points": [[lat, lng, weight∈[0,1]], ...]
@@ -93,7 +102,49 @@ legíveis e são substituídos no primeiro `update` com a versão atual.
 
 Os pesos das fatias são relativos ao próprio recorte. A seleção múltipla
 no mapa mostra o máximo por coordenada, identificado como composição.
-A quantidade de pontos é o tamanho da amostra de visualização.
+`count` é o tamanho da amostra de visualização. `meta.incident_count`
+é a quantidade de BOs elegíveis na fatia inteira. Cada coordenada
+KDE aparece uma vez, mesmo quando há vários BOs coincidentes.
+O código municipal identifica o [recorte da capital](../pipeline/README.md#critérios-de-seleção).
+
+### `heatmap_grid.json`
+
+A grade compacta da [fatia KDE geral](schema/heatmap_grid.schema.json)
+é calculada antes do corte do GeoJSON. Ela serve à consulta local de
+zonas e rotas. Use o campo `meta` para conferir a fonte, o SHA-256,
+o período, o município e a quantidade de BOs. A largura do kernel de
+produção é 250 m. A grade e os pontos gerais usam a mesma normalização
+pelo pico avaliado nos locais de treino. Uma fatia filtrada por crime ou
+período tem ajuste próprio e não é representada por esta grade.
+
+Para vincular a grade à fatia geral, compare em `meta` os campos
+`source_sha256`, `version`, `incident_count`, `normalization`, `name`
+e `bandwidth_m`. A publicação também compara município, amostragem e
+tipo do peso. Os horários de geração podem diferir entre arquivos
+da mesma execução.
+
+O `bbox` contém as **arestas externas** oeste, sul, leste e norte, em
+graus. Consulte apenas coordenadas finitas dentro do envelope. A grade
+de 200 × 200 tem origem no sudoeste, colunas para leste e linhas para
+norte. A coluna de longitude `lng` vale
+`min(width - 1, floor((lng - west) * width / (east - west)))`.
+Use a mesma fórmula para a linha com latitude, sul, norte e `height`.
+O índice nos dois vetores é `linha * width + coluna`. Cada estimativa
+corresponde ao centro da célula, a meia célula das arestas.
+
+| Dado | Interpretação |
+|---|---|
+| `values[i] == outside` (−2) | Centro fora da malha do IBGE. A distância também vale −2. |
+| `values[i] == nodata` (−1) | Sem suporte do kernel. Na configuração padrão, nenhum BO de treino a até 1.250 m do centro. |
+| `values[i] >= 0` | Densidade relativa igual a `values[i] / scale`, com escala 1.000.000. Um valor positivo muito pequeno pode arredondar para zero. |
+| `nearest_m[i] >= 0` | Distância em metros do centro ao BO elegível mais próximo, arredondada para cima. Usa todos os BOs elegíveis, mesmo com `--sample-max`. |
+
+Para o recorte local, exija `values[i] >= 0` e distância de 0 até
+`meta.local_radius_m` (500 m). Meça a cobertura em relação ao comprimento
+total do percurso e separe os trechos sem dados. A distância é aproximada
+para a célula, com deslocamento de até cerca de 220 m entre seu centro
+e uma das extremidades na resolução atual. A máscara não permite inferir
+ausência de ocorrências nem concluir que uma rua é segura.
 
 ### `heatmap_grid.geojson`
 
@@ -101,7 +152,7 @@ A quantidade de pontos é o tamanho da amostra de visualização.
 {
   "type": "FeatureCollection",
   "bbox": [min_lng, min_lat, max_lng, max_lat],
-  "metadata": { "grid_size": 200, "n_points": 48342, "bandwidth": 250.0 },
+  "metadata": { "grid_size": 200, "n_points": 41731, "bandwidth": 250.0 },
   "features": [
     { "type": "Feature",
       "properties": { "density": 0.87 },
@@ -115,11 +166,12 @@ A quantidade de pontos é o tamanho da amostra de visualização.
 ```json
 {
   "meta": { ... },
-  "total_incidents": 48342,
-  "by_crime_type": { "furto": 28533, "roubo": 19101, "outros": 708 },
+  "municipality_ibge": "3550308",
+  "total_incidents": 41731,
+  "by_crime_type": { "furto": 25693, "roubo": 15469, "outros": 569 },
   "by_period":     { "manha": ..., "tarde": ..., "noite": ..., "madrugada": ... },
   "top_neighborhoods": { "PINHEIROS": 2043, ... },
-  "top_phone_brands": { "Apple": 23838, ... },
+  "top_phone_brands": { "Apple": 19889, ... },
   "date_range": { "min": "...", "max": "..." },
   "bbox": [...]
 }
@@ -130,6 +182,7 @@ A quantidade de pontos é o tamanho da amostra de visualização.
 ```
 pipeline/saifen_pipeline/exporter.py
     ├── write_heatmap_points()   → heatmap_points*.json
+    ├── write_compact_grid()     → heatmap_grid.json
     ├── write_heatmap_grid()     → heatmap_grid.geojson
     ├── write_crimes_geojson()   → crimes.geojson
     └── write_summary()          → summary.json
@@ -140,6 +193,7 @@ pipeline/saifen_pipeline/exporter.py
 | arquivo              | web                                  | mobile                          | supabase            |
 |----------------------|--------------------------------------|---------------------------------|---------------------|
 | `heatmap_points*`    | `HeatmapLoader.js`                   | `services/heatmap.ts` (fallback)| —                   |
+| `heatmap_grid.json` | Densidade geral por célula | Consulta local de zonas e rotas | — |
 | `heatmap_grid.geojson` | (futuro Mapbox)                    | (futuro Mapbox)                 | `heatmap_grid` table|
 | `crimes.geojson`     | (debug)                              | (debug)                         | `crimes` table      |
 | `summary.json`       | `BootScreen.js` + `App._renderDataSourceInfo` | TBD                  | RPC `get_summary()` |

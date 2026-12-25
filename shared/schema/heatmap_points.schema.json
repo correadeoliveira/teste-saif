@@ -13,6 +13,11 @@
         "generator": { "type": "string", "minLength": 1 },
         "generated_at": { "type": "string", "minLength": 1 },
         "version": { "type": "string" },
+        "source_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "normalization": { "const": "training_peak" },
+        "municipality_ibge": { "type": ["string", "null"], "pattern": "^[0-9]{7}$" },
+        "incident_count": { "type": "integer", "minimum": 0 },
+        "weight": { "enum": ["relative_kde", "relative_cell_count"] },
         "crime_type": {
           "type": "string",
           "enum": ["all", "furto", "roubo", "outros"]

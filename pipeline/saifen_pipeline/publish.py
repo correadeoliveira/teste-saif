@@ -13,9 +13,10 @@ from tempfile import TemporaryDirectory
 from typing import Any
 from uuid import uuid4
 
+import numpy as np
 from jsonschema import Draft202012Validator
 
-from saifen_pipeline import config
+from saifen_pipeline import config, spatial
 from saifen_pipeline.ingest import sha256_file
 from saifen_pipeline.log import log_event
 
@@ -30,7 +31,8 @@ REQUIRED_FILES = {
     "heatmaps/heatmap_grid.geojson",
     "heatmaps/crimes.geojson",
 }
-ARTIFACTS = REQUIRED_FILES | SLICE_NAMES
+COMPACT_GRID = "heatmaps/heatmap_grid.json"
+ARTIFACTS = REQUIRED_FILES | SLICE_NAMES | {COMPACT_GRID}
 CURRENT = "current_run.json"
 
 
@@ -48,10 +50,11 @@ def _paths(root: Path) -> set[str]:
     return {name for name in ARTIFACTS if (root / name).is_file()}
 
 
-def _matches(root: Path, inventory: Any) -> bool:
+def _matches(root: Path, inventory: Any, model: str) -> bool:
     return (
         isinstance(inventory, dict)
         and REQUIRED_FILES <= inventory.keys() <= ARTIFACTS
+        and (model != "kde" or COMPACT_GRID in inventory)
         and inventory.keys() == _paths(root)
         and all(sha256_file(root / name) == digest for name, digest in inventory.items())
     )
@@ -79,7 +82,9 @@ def _valid_manifest(data: Any) -> bool:
 def current_fingerprint() -> str | None:
     try:
         data = _load(config.CURRENT_RUN_PATH)
-        if _valid_manifest(data) and _matches(config.OUTPUT_DIR, data.get("artifacts")):
+        if _valid_manifest(data) and _matches(
+            config.OUTPUT_DIR, data.get("artifacts"), data["model"]
+        ):
             return data["fingerprint"]
     except (OSError, ValueError):
         pass
@@ -91,15 +96,64 @@ def new_run_id(fp: str) -> str:
     return f"{ts}_{fp}"
 
 
-def _validate(root: Path, files: set[str]) -> None:
+def validate_compact_grid(payload: dict, summary: dict, source_sha256: str) -> None:
+    schema = _load(config.ROOT_DIR / "shared/schema/heatmap_grid.schema.json")
+    error = next(Draft202012Validator(schema).iter_errors(payload), None)
+    if error:
+        raise ValueError(f"Grade compacta inválida em {error.json_path}.")
+    meta = payload["meta"]
+    width, height = payload["width"], payload["height"]
+    if (
+        len(payload["values"]) != width * height
+        or len(payload["nearest_m"]) != width * height
+        or tuple(payload["bbox"]) != config.SP_BBOX
+        or meta["source_sha256"] != source_sha256
+        or meta["incident_count"] != summary["total_incidents"]
+        or meta["date_range"] != summary["date_range"]
+        or meta["municipality_ibge"] != summary["municipality_ibge"]
+    ):
+        raise ValueError("Dimensões ou fonte da grade compacta divergentes.")
+    values = np.asarray(payload["values"]).reshape(height, width)
+    nearest = np.asarray(payload["nearest_m"]).reshape(height, width)
+    outside = values == payload["outside"]
+    if not np.array_equal(outside, nearest < 0):
+        raise ValueError("Máscaras de densidade e distância divergentes.")
+    if meta["municipality_ibge"] == config.SP_IBGE:
+        west, south, east, north = payload["bbox"]
+        x = west + (np.arange(width) + 0.5) * (east - west) / width
+        y = south + (np.arange(height) + 0.5) * (north - south) / height
+        if not np.array_equal(~outside, spatial.in_capital(x[None, :], y[:, None])):
+            raise ValueError("Máscara da grade divergente da malha municipal.")
+
+
+def _validate(root: Path, files: set[str], metadata: dict) -> None:
     schema_dir = config.ROOT_DIR / "shared" / "schema"
     validator = Draft202012Validator(_load(schema_dir / "heatmap_points.schema.json"))
     if not files >= REQUIRED_FILES:
         raise ValueError(f"Artefatos obrigatórios ausentes: {sorted(REQUIRED_FILES - files)}")
+    if metadata["model"] == "kde" and COMPACT_GRID not in files:
+        raise ValueError("Grade compacta ausente na publicação KDE.")
 
     for name in sorted(files):
         payload = _load(root / name)
-        if name.endswith(".geojson"):
+        if name == COMPACT_GRID:
+            validate_compact_grid(payload, _load(root / "summary.json"), metadata["source_sha256"])
+            general = _load(root / "heatmaps/heatmap_points.json")["meta"]
+            matching = (
+                "source_sha256",
+                "version",
+                "incident_count",
+                "normalization",
+                "name",
+                "bandwidth_m",
+                "municipality_ibge",
+                "sample_max",
+                "seed",
+                "weight",
+            )
+            if any(payload["meta"].get(field) != general.get(field) for field in matching):
+                raise ValueError("Grade compacta incompatível com a fatia geral.")
+        elif name.endswith(".geojson"):
             if payload.get("type") != "FeatureCollection" or not isinstance(
                 payload.get("features"), list
             ):
@@ -126,6 +180,7 @@ def _validate(root: Path, files: set[str]) -> None:
                 or not points
                 or meta["crime_type"] != kind
                 or meta["period"] != period
+                or meta.get("source_sha256") != metadata["source_sha256"]
                 or not all(
                     -90 <= lat <= 90 and -180 <= lng <= 180 and 0 <= w <= 1
                     for lat, lng, w in points
@@ -136,7 +191,7 @@ def _validate(root: Path, files: set[str]) -> None:
 
 def seal_run(stage: Path, metadata: dict[str, Any], metrics: dict[str, Any] | None) -> Path:
     files = _paths(stage)
-    _validate(stage, files)
+    _validate(stage, files, metadata)
     metadata = {
         **metadata,
         "artifacts": {name: sha256_file(stage / name) for name in sorted(files)},
@@ -192,7 +247,7 @@ def publish(run: Path) -> Path:
     """Publish a sealed run while the caller holds publication_lock."""
     metadata = _load(run / "metadata.json")
     inventory = metadata.get("artifacts")
-    if not _matches(run, inventory):
+    if not _matches(run, inventory, metadata["model"]):
         raise ValueError("Inventário da execução incompleto ou corrompido.")
     current = {
         key: metadata[key]

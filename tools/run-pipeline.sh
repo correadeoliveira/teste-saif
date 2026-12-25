@@ -14,7 +14,7 @@ if [[ ! -d ".venv" ]]; then
     echo "==> criando venv em .venv/"
     python3 -m venv .venv
 fi
-if ! .venv/bin/python -c 'import openpyxl, pandas, pyarrow, scipy, jsonschema' 2>/dev/null; then
+if ! .venv/bin/python -c 'import openpyxl, pandas, pyarrow, scipy, jsonschema; from shapely import intersects_xy' 2>/dev/null; then
     .venv/bin/python -m pip install -e pipeline
 fi
 

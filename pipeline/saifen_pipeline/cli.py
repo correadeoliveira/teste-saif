@@ -45,7 +45,9 @@ def _add_common(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument("--bandwidth-m", type=float, default=None, help="Bandwidth KDE em metros.")
     parser.add_argument("--grid-size", type=int, default=config.KDE_GRID_SIZE)
-    parser.add_argument("--sample-max", type=int, default=10_000)
+    parser.add_argument(
+        "--sample-max", type=int, help="Limite opcional do treino. Por padrão usa todos os BOs."
+    )
 
 
 def ingest_cmd(args: argparse.Namespace) -> int:
@@ -77,6 +79,8 @@ def _preprocess(args: argparse.Namespace, profile: dict, summary_path: Path) -> 
         source=df.attrs.get("source"),
     )
     df.attrs["source_sha256"] = profile["sha256"]
+    df.attrs["source_file"] = source.name
+    df.attrs["source_year"] = args.year
     df.attrs["pipeline_version"] = config.PIPELINE_VERSION
     parquet = exporter.write_processed_parquet(df)
     summary = cleaner.summarize(df)
@@ -209,6 +213,7 @@ def _update_locked(args: argparse.Namespace, started: float) -> int:
         "source_year": args.year,
         "source_product": profile["product"],
         "bbox": None if args.no_bbox else config.SP_BBOX,
+        "boundary_sha256": None if args.no_bbox else ingest.sha256_file(config.SP_BOUNDARY),
         "keep_dup_bo": args.keep_dup_bo,
         "per_type": not args.no_per_type,
         "per_period": not args.no_per_period,
@@ -216,7 +221,11 @@ def _update_locked(args: argparse.Namespace, started: float) -> int:
         "sample_max": args.sample_max,
         "point_max": args.point_max,
     }
-    if not 0 <= args.min_density <= 1 or min(args.sample_max, args.point_max) < 1:
+    if (
+        not 0 <= args.min_density <= 1
+        or args.point_max < 1
+        or (args.sample_max is not None and args.sample_max < 1)
+    ):
         raise ValueError("min_density deve estar em [0, 1] e os limites devem ser positivos.")
     fp = publish.fingerprint(profile["sha256"], args.model, params)
     if not args.force and publish.current_fingerprint() == fp:
