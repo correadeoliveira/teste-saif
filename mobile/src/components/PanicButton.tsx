@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { colors } from "../theme/colors";
+import { controlText } from "../theme/typography";
 import { ActionButton, screenStyles } from "./Controls";
 import type { CrimeType, PanicResult } from "../services/crimes";
 import { reportPanic } from "../services/crimes";
@@ -72,12 +73,12 @@ export function PanicButton() {
             <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
                 <SafeAreaView style={styles.backdrop} edges={["top", "left", "right"]}>
                     <ScrollView style={styles.sheet} contentContainerStyle={styles.content}>
-                        <Text accessibilityRole="header" style={screenStyles.title}>Relatar ocorrência</Text>
+                        <Text accessibilityRole="header" style={[screenStyles.title, { color: colors.danger }]}>Relatar ocorrência</Text>
                         <Text style={screenStyles.body}>
                             Este relato não aciona a polícia nem registra um boletim oficial.
                         </Text>
                         {!result?.ok && <>
-                            <Text style={screenStyles.dim}>
+                            <Text style={[screenStyles.dim, { color: colors.amberDim }]}>
                                 O SAIFEN recebe o tipo de ocorrência, o horário, a localização atual e um identificador deste aparelho.
                             </Text>
                             <View style={styles.types} accessibilityRole="radiogroup" accessibilityLabel="Tipo de ocorrência">
@@ -99,17 +100,17 @@ export function PanicButton() {
                             </View>
                         </>}
                         {result && (
-                            <Text accessibilityRole="alert" style={[screenStyles.body, { color: result.ok ? colors.mint : colors.danger }]}>
+                            <Text accessibilityRole="alert" style={[screenStyles.body, { color: result.ok ? colors.crtGreen : colors.danger }]}>
                                 {describeResult(result)}
                             </Text>
                         )}
                         {!result?.ok && <ActionButton
                             label={busy ? "Enviando…" : "Enviar ao SAIFEN"}
-                            variant="primary"
+                            variant="map"
                             disabled={busy}
                             onPress={() => void onSend()}
                         />}
-                        <ActionButton label={result?.ok ? "Fechar" : "Cancelar"} disabled={busy} onPress={close} />
+                        <ActionButton variant="mapSecondary" label={result?.ok ? "Fechar" : "Cancelar"} disabled={busy} onPress={close} />
                     </ScrollView>
                 </SafeAreaView>
             </Modal>
@@ -121,19 +122,19 @@ const styles = StyleSheet.create({
     trigger: { minHeight: 44, justifyContent: "center" },
     alert: {
         backgroundColor: colors.dangerSoft, flexDirection: "row", alignItems: "center", gap: 5,
-        borderRadius: 17, paddingVertical: 8, paddingHorizontal: 11,
+        borderWidth: 1, borderColor: colors.danger, paddingVertical: 8, paddingHorizontal: 10,
     },
-    alertLabel: { color: colors.danger, fontSize: 14, fontWeight: "600" },
+    alertLabel: { ...controlText, color: colors.danger, fontSize: 13, fontWeight: "700" },
     pressed: { opacity: 0.7 },
     backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.62)", justifyContent: "flex-end" },
-    sheet: { flexGrow: 0, backgroundColor: colors.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
+    sheet: { flexGrow: 0, backgroundColor: colors.bg, borderTopWidth: 1, borderColor: colors.danger },
     content: { padding: 22, paddingBottom: 44, gap: 14 },
     types: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 6 },
     choice: {
         flexDirection: "row", flexGrow: 1, alignItems: "center", justifyContent: "center",
-        gap: 4, padding: 9, minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: colors.line,
+        gap: 4, padding: 9, minHeight: 46, borderWidth: 1, borderColor: colors.line,
     },
-    active: { borderColor: colors.amber, backgroundColor: colors.bgSoft },
-    name: { color: colors.textPrimary, fontWeight: "500", fontSize: 15 },
-    selected: { color: colors.amber, fontWeight: "600" },
+    active: { borderColor: colors.amber, backgroundColor: colors.amberSoft },
+    name: { ...controlText, color: colors.amberDim, fontSize: 14 },
+    selected: { color: colors.amber, fontWeight: "700" },
 });

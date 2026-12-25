@@ -6,6 +6,7 @@ import { MIN_OBSERVATIONS, REFERENCE_SECONDS } from "../services/motionReference
 import { motionMonitor } from "../services/sensors";
 import { motionHistory } from "../tasks/motionTask";
 import { colors } from "../theme/colors";
+import { controlText, mono } from "../theme/typography";
 import { screenStyles } from "./Controls";
 
 export function useLiveMotion() {
@@ -25,7 +26,7 @@ function label({ state, result }: MotionSnapshot) {
 
 function statusColor({ state, result }: MotionSnapshot) {
     if (state === "silent" || state === "unavailable" || result?.status === "atypical") return colors.amber;
-    return state === "live" ? colors.mint : colors.textDim;
+    return state === "live" ? colors.crtGreen : colors.textDim;
 }
 
 export function MotionLine() {
@@ -66,7 +67,7 @@ function Progress({ count, title }: { count: number; title: string }) {
     );
 }
 
-const switchColors = { true: "#13825F", false: colors.line };
+const switchColors = { true: "#008455", false: "#46554C" };
 
 function BackgroundMotion({ paused }: { paused: boolean }) {
     const history = useSyncExternalStore(motionHistory.subscribe, motionHistory.getSnapshot);
@@ -149,7 +150,7 @@ export function LiveMotion() {
                         void motionMonitor.setEnabled(retry || paused);
                     }}
                         style={({ pressed }) => [styles.control, pressed && styles.pressed]}>
-                        <Ionicons name={retry ? "refresh" : paused ? "play" : "pause"} color={colors.amber} size={16} />
+                        <Ionicons name={retry ? "refresh" : paused ? "play" : "pause"} color={colors.crtGreen} size={16} />
                         <Text style={styles.action}>{action}</Text>
                     </Pressable>
                 </View>
@@ -201,7 +202,7 @@ export function LiveMotion() {
                 accessibilityLabel="Apagar referência" accessibilityState={{ disabled: summary.saving }}
                 style={({ pressed }) => [styles.erase, (pressed || summary.saving) && styles.pressed]}>
                 <Ionicons name="trash-outline" size={16} color={colors.danger} />
-                <Text style={[styles.readout, { color: colors.danger }]}>Apagar referência</Text>
+                <Text style={[styles.readout, controlText, { color: colors.danger }]}>Apagar referência</Text>
             </Pressable>
         </>
     );
@@ -213,26 +214,29 @@ const styles = StyleSheet.create({
     wordmark: { flexDirection: "row", alignItems: "center", gap: 6 },
     symbol: { alignItems: "center", justifyContent: "center" },
     arrow: { position: "absolute", transform: [{ translateY: -1 }] },
-    logo: { color: colors.textPrimary, fontSize: 17, fontWeight: "800", letterSpacing: 1.2 },
+    logo: { ...controlText, color: colors.amber, fontSize: 17, fontWeight: "700", letterSpacing: 1.2 },
     signal: { flexGrow: 1, flexShrink: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 },
-    signalText: { fontSize: 13, fontWeight: "500", flexShrink: 1 },
-    panel: { gap: 10, padding: 16, borderRadius: 18, backgroundColor: colors.bgSoft },
+    signalText: { ...controlText, fontSize: 12, letterSpacing: 0.15, flexShrink: 1 },
+    panel: { gap: 10, padding: 16, borderWidth: 1, borderColor: colors.sensorLine, backgroundColor: colors.sensorPanel },
     row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, minHeight: 24 },
     section: { marginTop: 12 },
-    headline: { color: colors.textPrimary, fontSize: 24, fontWeight: "700", letterSpacing: -0.5, flexShrink: 1 },
-    readout: { color: colors.textPrimary, fontSize: 15, lineHeight: 21, flexShrink: 1, fontVariant: ["tabular-nums"] },
-    note: { color: colors.textDim, fontSize: 15, lineHeight: 21 },
-    value: { color: colors.mint, fontSize: 14, fontWeight: "600", flexShrink: 1, fontVariant: ["tabular-nums"] },
-    chart: { height: 78, flexDirection: "row", gap: 4, alignItems: "flex-end", borderBottomWidth: 1, borderColor: colors.line },
-    bar: { flex: 1, backgroundColor: colors.mint, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
+    headline: { fontFamily: mono, color: colors.textPrimary, fontSize: 20, fontWeight: "700", flexShrink: 1 },
+    readout: { fontFamily: mono, color: colors.textPrimary, fontSize: 14, lineHeight: 21, flexShrink: 1 },
+    note: { fontFamily: mono, color: colors.textDim, fontSize: 14, lineHeight: 21 },
+    value: { fontFamily: mono, color: colors.crtGreen, fontSize: 14, flexShrink: 1 },
+    chart: { height: 78, flexDirection: "row", gap: 4, alignItems: "flex-end", borderBottomWidth: 1, borderColor: colors.sensorLine },
+    bar: { flex: 1, backgroundColor: colors.crtGreen },
     progress: { gap: 7 },
-    track: { height: 6, backgroundColor: colors.line, borderRadius: 3 },
-    fill: { height: 6, backgroundColor: colors.mint, borderRadius: 3 },
+    track: { height: 6, backgroundColor: colors.sensorLine },
+    fill: { height: 6, backgroundColor: colors.crtGreen },
     settingRow: { minHeight: 44 },
-    setting: { flex: 1, color: colors.textPrimary, fontSize: 17, fontWeight: "500" },
-    background: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line, paddingTop: 14, gap: 8 },
-    control: { flexDirection: "row", gap: 5, alignItems: "center", minHeight: 44, maxWidth: "48%", paddingHorizontal: 4 },
-    action: { fontSize: 15, fontWeight: "600", color: colors.amber, flexShrink: 1 },
+    setting: { fontFamily: mono, flex: 1, color: colors.textPrimary, fontSize: 15 },
+    background: { borderTopWidth: 1, borderColor: colors.sensorLine, paddingTop: 14, gap: 8 },
+    control: {
+        flexDirection: "row", gap: 5, alignItems: "center", minHeight: 44, maxWidth: "48%", paddingHorizontal: 8,
+        borderWidth: 1, borderColor: colors.sensorLine,
+    },
+    action: { ...controlText, fontSize: 13, color: colors.crtGreen, flexShrink: 1 },
     erase: { flexDirection: "row", gap: 8, alignItems: "center", minHeight: 44 },
     pressed: { opacity: 0.65 },
 });

@@ -3,18 +3,18 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 import { colors } from "../theme/colors";
+import { controlText, mono } from "../theme/typography";
 
 type ActionProps = {
     label: string;
     onPress: () => void;
     icon?: keyof typeof Ionicons.glyphMap;
     disabled?: boolean;
-    variant?: "primary" | "secondary" | "danger";
+    variant?: "primary" | "secondary" | "danger" | "map" | "mapSecondary";
 };
 
 export function ActionButton({ label, onPress, icon, disabled, variant = "secondary" }: ActionProps) {
-    const color = disabled ? colors.textDim : variant === "primary" ? colors.bg :
-        variant === "danger" ? colors.danger : colors.textPrimary;
+    const color = disabled ? colors.textDim : styles[variant].borderColor;
     return (
         <Pressable
             accessibilityRole="button"
@@ -26,7 +26,7 @@ export function ActionButton({ label, onPress, icon, disabled, variant = "second
                 styles.button,
                 styles[variant],
                 disabled && styles.disabled,
-                pressed && !disabled && styles.pressed,
+                pressed && !disabled && (variant === "secondary" ? styles.pressedSensor : styles.pressed),
             ]}
         >
             {icon && <Ionicons name={icon} color={color} size={19} />}
@@ -47,26 +47,31 @@ export function Readings({ title, lines }: { title: string; lines: string[] }) {
 }
 
 export const screenStyles = StyleSheet.create({
-    root: { flex: 1, backgroundColor: colors.bg },
+    root: { flex: 1, backgroundColor: colors.sensorBg },
     content: { gap: 14, padding: 20, paddingBottom: 36 },
-    title: { color: colors.textPrimary, fontWeight: "700", fontSize: 22, letterSpacing: -0.4 },
-    body: { color: colors.textPrimary, fontSize: 16, lineHeight: 23 },
-    dim: { color: colors.textDim, fontSize: 14, lineHeight: 20 },
-    error: { color: colors.danger, fontSize: 15, lineHeight: 21 },
+    title: { ...controlText, color: colors.crtGreen, fontSize: 17, letterSpacing: 1.5, fontWeight: "700" },
+    body: { fontFamily: mono, color: colors.textPrimary, fontSize: 15, lineHeight: 22 },
+    dim: { fontFamily: mono, color: colors.textDim, fontSize: 14, lineHeight: 20 },
+    error: { fontFamily: mono, color: colors.danger, fontSize: 15, lineHeight: 21 },
 });
 
 const styles = StyleSheet.create({
     button: {
         minHeight: 48, flexDirection: "row", gap: 8, justifyContent: "center",
-        alignItems: "center", paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14,
+        alignItems: "center", paddingVertical: 12, paddingHorizontal: 14, borderWidth: 1,
     },
-    primary: { backgroundColor: colors.amber },
-    secondary: { backgroundColor: colors.bgSoft, borderColor: colors.line, borderWidth: StyleSheet.hairlineWidth },
-    danger: { backgroundColor: colors.dangerSoft },
-    disabled: { backgroundColor: colors.bgSoft, borderWidth: 0, opacity: 0.65 },
+    primary: { backgroundColor: colors.sensorActive, borderColor: colors.crtGreen },
+    secondary: { borderColor: colors.crtGreen },
+    map: { backgroundColor: colors.amberSoft, borderColor: colors.amber },
+    mapSecondary: { borderColor: colors.amberDim },
+    danger: { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
+    disabled: { backgroundColor: "transparent", borderColor: colors.textDim, opacity: 0.65 },
     pressed: { opacity: 0.72 },
-    buttonText: { textAlign: "center", fontWeight: "600", fontSize: 16, flexShrink: 1 },
-    readings: { borderRadius: 16, backgroundColor: colors.bgSoft, padding: 16, gap: 7 },
-    readingsTitle: { color: colors.textPrimary, fontWeight: "600", fontSize: 17, marginBottom: 3 },
-    reading: { color: colors.textDim, fontSize: 15, lineHeight: 21, fontVariant: ["tabular-nums"] },
+    pressedSensor: { backgroundColor: colors.sensorActive },
+    buttonText: { ...controlText, textAlign: "center", fontWeight: "700", fontSize: 14, flexShrink: 1 },
+    readings: {
+        borderWidth: 1, borderColor: colors.sensorLine, backgroundColor: colors.sensorPanel, padding: 16, gap: 7,
+    },
+    readingsTitle: { ...controlText, color: colors.crtGreen, fontSize: 15, marginBottom: 3 },
+    reading: { fontFamily: mono, color: colors.textPrimary, fontSize: 14, lineHeight: 21 },
 });

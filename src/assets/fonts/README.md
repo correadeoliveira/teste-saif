@@ -1,20 +1,28 @@
-# Manrope
+# JetBrains Mono
 
-O mapa usa a [Manrope](https://github.com/googlefonts/manrope) em estilo
-normal, com pesos de 400 a 800. O [CSS oficial do Google Fonts](https://fonts.googleapis.com/css2?family=Manrope:wght@400..800&display=swap)
-identifica o [WOFF2 latino da distribuição v23](https://fonts.gstatic.com/s/manrope/v23/xn7gYHE41ni1AdIRggexSvfedN4.woff2).
-A cópia local preserva o arquivo original de 24.436 bytes, com o eixo
-`wght` de 200 a 800 e os caracteres acentuados do português.
+O mapa usa uma cópia local da [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono)
+para funcionar sem acesso ao Google Fonts. O arquivo variável em WOFF2 inclui
+os pesos de 400 a 700, a acentuação do português e os símbolos da interface.
 
-Copyright 2019 The Manrope Project Authors (https://github.com/googlefonts/manrope)
+Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
 
-Distribuída sob a [SIL Open Font License 1.1](OFL.txt). A licença incluída
-acompanha o [repositório oficial do Google Fonts](https://github.com/google/fonts/blob/main/ofl/manrope/OFL.txt).
-O ano de autoria acima segue os metadados da fonte. O arquivo da licença
-mantém o ano de 2018 publicado no repositório.
+A [SIL Open Font License 1.1](OFL.txt) acompanha a fonte. O texto da
+[licença original](https://github.com/google/fonts/blob/main/ofl/jetbrainsmono/OFL.txt)
+foi preservado na íntegra.
 
-SHA-256 do arquivo `manrope-latin-variable.woff2`
+## Como gerar a cópia local
 
-```text
-8bd97e6bbbc1f602a8f791530eed1064c9a357d5731bbc76e3fc587fb068728f
+Baixe o [TTF variável do Google Fonts](https://raw.githubusercontent.com/google/fonts/main/ofl/jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf)
+como `JetBrainsMono.ttf`. O arquivo de origem é a versão 2.211, com SHA-256
+`48715a42ec242c21e9f02692891e147d022299a52e48d5e413e1a942193ffeda`.
+Em uma pasta temporária, use FontTools 4.60.2 com suporte a Brotli.
+
+```sh
+fonttools varLib.instancer --no-recalc-timestamp JetBrainsMono.ttf wght=400:700 -o mono.ttf
+fonttools subset mono.ttf --flavor=woff2 --name-IDs+=13,14 \
+  --unicodes=U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0300-036F,U+2000-206F,U+20AC,U+2122,U+2190-2193,U+2212,U+2215,U+2500,U+2550,U+25BE,U+25C6-25C7,U+25CE-25CF,U+26A0,U+FEFF,U+FFFD \
+  --output-file=jetbrains-mono-latin-variable.woff2
 ```
+
+A cópia distribuída tem 31.520 bytes e SHA-256
+`b27e02b8ab504d778348a211a2827cfba9c240d2fc336baad47a1e89e2324ff9`.

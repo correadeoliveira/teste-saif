@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
 import {
-  ArrowRight, BusFront, ChartNoAxesColumnIncreasing, ChevronDown, Footprints, Info,
+  Activity, ArrowRight, BusFront, ChevronDown, Footprints, Info,
   Lightbulb, MapPin, Maximize, Minus, Plus, Route, ShieldPlus, SlidersHorizontal, X,
 } from "lucide-react";
 import { neighborhoods } from "../../map/city.js";
@@ -19,7 +19,7 @@ type Props = Pick<ComponentProps<typeof RealMap>, "activeLayers" | "blockedSafeP
 };
 
 const surfaces = [
-  { id: "heat", name: "Risco", label: "Risco", icon: ChartNoAxesColumnIncreasing },
+  { id: "heat", name: "Risco", label: "Risco", icon: Activity },
   { id: "luz", name: "Iluminação", label: "Luz", icon: Lightbulb },
   { id: "flow", name: "Fluxo de pedestres", label: "Pedestres", icon: Footprints },
 ];
@@ -134,8 +134,9 @@ export function MapWorkspace({ visible, activeLayers, setActiveLayers, filters, 
     <aside className="map-panel" aria-label="Explorar o mapa">
       <div className="map-tools">
         <District map={map} />
-        <button aria-label="Filtros" title="Filtros de ocorrências" data-filtered={filtered} aria-haspopup="dialog"
+        <button aria-label="Filtros" title="Filtros de ocorrências" data-filtered={filtered} aria-describedby={filtered ? "active-filter" : undefined} aria-haspopup="dialog"
           onClick={() => filterSheet.current?.showModal()}><SlidersHorizontal size={20} /></button>
+        {filtered && <span id="active-filter" className="sr-only">Filtros ativos na camada de risco</span>}
       </div>
       <div className="overlays">
         <h2>Mostrar no mapa</h2>
@@ -158,7 +159,7 @@ export function MapWorkspace({ visible, activeLayers, setActiveLayers, filters, 
           {!walking && !surface && !activeLayers.size && <p className="status-line">Escolha uma camada para explorar o mapa.</p>}
           <MapDetails notices={notices} fix={position.fix} map={map} />
           {!walking && surface?.id === "heat" && <p className="map-hint">
-            Selecione um ponto no mapa para consultar a concentração de furtos e roubos de celulares na região.
+            Toque no mapa para consultar a concentração de BOs de celulares da SSP-SP perto de um ponto.
           </p>}
         </div>
       </div>

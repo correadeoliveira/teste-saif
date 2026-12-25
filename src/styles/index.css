@@ -6,17 +6,19 @@
 
 :root {
   color-scheme: dark;
-  --ink: #10161c;
-  --panel: #19222b;
-  --edge: #303c47;
-  --white: #f4f6f8;
-  --quiet: #a9b8c6;
-  --gold: #ffc34b;
-  --mint: #54dfb3;
-  --coral: #ff7777;
-  --float: #131c25f7;
-  --shadow: 0 4px 16px #050b1236, 0 1px 4px #050b1229;
-  font: 500 16px/1.45 Manrope, system-ui, sans-serif;
+  --ink: #0a0800;
+  --panel: #110e03;
+  --edge: #614e12;
+  --white: #ffe69a;
+  --quiet: #c7a950;
+  --gold: #ffcb00;
+  --mint: #00ff9f;
+  --coral: #ff806c;
+  --float: rgb(10 8 0 / 94%);
+  --shadow: 0 2px 12px #0006;
+  --glow: 0 0 7px rgb(255 203 0 / 45%);
+  --mono: "JetBrains Mono", Menlo, Consolas, monospace;
+  font: 500 16px/1.45 var(--mono);
   -webkit-font-smoothing: antialiased;
 }
 html, body, #root, .saifen { width: 100%; height: 100%; }
@@ -39,40 +41,41 @@ svg { flex: none; }
   padding: env(safe-area-inset-top) 16px 0; min-height: calc(56px + env(safe-area-inset-top));
   justify-content: space-between; border-bottom: 1px solid var(--edge);
 }
-.wordmark { gap: 8px; font-size: 18px; font-weight: 800; letter-spacing: .08em; }
+.wordmark { gap: 8px; font-size: 18px; font-weight: 700; letter-spacing: .1em; color: var(--gold); text-shadow: var(--glow); }
 .wordmark svg { color: var(--gold); }
-.masthead time { gap: 8px; font-size: 13px; font-weight: 600; color: var(--quiet); }
-.masthead time b { font-variant-numeric: tabular-nums; color: var(--white); }
+.masthead time { gap: 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--quiet); }
+.masthead time b { font-variant-numeric: tabular-nums; color: var(--gold); }
 [data-bottom-nav] {
-  padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--edge);
-  color: var(--quiet);
+  padding: 6px 8px max(6px, env(safe-area-inset-bottom)); color: var(--quiet); gap: 6px;
+  border-top: 1px solid var(--edge);
 }
 [data-bottom-nav] button {
   position: relative; flex: 1; flex-direction: column; justify-content: center;
-  gap: 3px; height: 60px; font-size: 12px; font-weight: 700;
+  gap: 3px; height: 50px; font-size: 12px; font-weight: 600; letter-spacing: .1em;
+  text-transform: uppercase; border: 1px solid #836a12; border-radius: 2px;
 }
-[data-bottom-nav] button[aria-current] { color: var(--gold); }
-[data-bottom-nav] button[aria-current]::after {
-  content: ""; height: 3px; width: 34px; border-radius: 0 0 5px 5px;
-  position: absolute; top: -1px; background: currentColor;
+[data-bottom-nav] button[aria-current] {
+  color: var(--gold); text-shadow: var(--glow); border-color: currentColor;
+  box-shadow: 0 0 7px #ffcb0048, inset 0 0 10px #ffcb0020;
 }
+[data-bottom-nav] button[aria-current] svg { filter: drop-shadow(0 0 4px #ffcb0080); }
 .primary-action {
   display: flex; align-items: center; justify-content: center; gap: 10px;
-  background: var(--gold); color: #151812; min-height: 48px;
-  padding: 0 16px; font-weight: 800; border-radius: 14px;
+  background: var(--gold); color: var(--ink); min-height: 48px;
+  padding: 0 16px; font-weight: 700; border-radius: 2px; text-transform: uppercase;
+  letter-spacing: .07em; font-size: 15px; box-shadow: var(--glow);
 }
 @media (min-width: 840px) {
   .masthead { padding: 0 32px; min-height: 74px; }
   .wordmark { font-size: 21px; gap: 11px; }
   .masthead time { font-size: 14px; gap: 10px; }
-  [data-bottom-nav] { position: absolute; top: 0; left: 50%; transform: translateX(-50%); border: 0; gap: 22px; }
-  [data-bottom-nav] button { height: 74px; min-width: 94px; flex-direction: row; gap: 9px; font-size: 15px; }
-  [data-bottom-nav] button[aria-current]::after { width: 100%; top: auto; bottom: 0; border-radius: 4px 4px 0 0; }
+  [data-bottom-nav] { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); border: 0; padding: 0; gap: 8px; }
+  [data-bottom-nav] button { height: 50px; min-width: 124px; flex-direction: row; gap: 10px; font-size: 14px; }
 }
 @media (hover: hover) {
   button:not(:disabled):hover { filter: brightness(1.12); }
   [data-bottom-nav] button:not([aria-current]):hover { color: var(--white); }
-  .primary-action:hover { background: #ffcf6b; }
+  .primary-action:hover { background: #ffda57; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }

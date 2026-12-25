@@ -54,7 +54,7 @@ export function useMapPosition() {
   return { fix, error, waiting, locate: () => { setWaiting(true); setError(false); } };
 }
 
-// Keep listening across tabs. The host can publish a zone before the map remounts.
+// Keep listening while the host changes tabs.
 export function useMapZone() {
   const [zone, setZone] = useState({ level: "unknown", mode: "off" });
   useEffect(() => {
@@ -77,7 +77,7 @@ export function MapLocation({ position, zone }: {
       </button>
       {(position.waiting || position.error || zone.mode !== "off") && <span role="status">
         {position.waiting ? "Localizando…" : position.error ? "Verifique a permissão de localização" :
-          zone.mode === "off" ? "GPS inativo" : levels[zone.level] ? `Zona · ${levels[zone.level]}` : "Zona sem dados"}
+          levels[zone.level] ? `Zona · ${levels[zone.level]}` : "Zona sem dados"}
         {zone.mode === "sem permissão" && <small>Alertas desativados</small>}
       </span>}
     </div>

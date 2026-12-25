@@ -6,6 +6,7 @@ import { useNavigation } from "@react-navigation/native";
 import { screenStyles } from "../components/Controls";
 import { LiveMotion } from "../components/LiveMotion";
 import { colors } from "../theme/colors";
+import { controlText } from "../theme/typography";
 import type { SensorsNav } from "../navigation/types";
 
 type Nav = SensorsNav<"SensorsHome">;
@@ -27,7 +28,7 @@ export function HomeScreen() {
                 {tools.map(({ page, icon, label }) => (
                     <Pressable key={page} accessibilityRole="button" accessibilityLabel={label}
                         onPress={() => nav.navigate(page)} style={({ pressed }) => [styles.tool, pressed && styles.pressed]}>
-                        <Ionicons name={icon} size={22} color={colors.amber} />
+                        <Ionicons name={icon} size={22} color={colors.crtGreen} />
                         <Text style={styles.label}>{label}</Text>
                         <Ionicons name="chevron-forward" size={17} color={colors.textDim} />
                     </Pressable>
@@ -40,8 +41,8 @@ export function HomeScreen() {
 const styles = StyleSheet.create({
     tool: {
         minHeight: 54, paddingVertical: 10, flexDirection: "row", gap: 12, alignItems: "center",
-        borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
+        borderTopWidth: 1, borderColor: colors.sensorLine,
     },
-    label: { flex: 1, fontSize: 16, fontWeight: "500", color: colors.textPrimary },
-    pressed: { opacity: 0.65 },
+    label: { ...controlText, flex: 1, fontSize: 14, color: colors.crtGreen },
+    pressed: { backgroundColor: colors.sensorActive },
 });

@@ -1,4 +1,5 @@
 import React from "react";
+import { Text } from "react-native";
 import { NavigationBar } from "./NavigationBar";
 import { NavigationContainer, DarkTheme } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
@@ -12,6 +13,7 @@ import { ResultScreen } from "../screens/ResultScreen";
 import { SensorTestScreen } from "../screens/SensorTestScreen";
 import { VerificationScreen } from "../screens/VerificationScreen";
 import { colors } from "../theme/colors";
+import { controlText } from "../theme/typography";
 import type { RootTabParamList, SensorsStackParamList } from "./types";
 
 export type { RootTabParamList, SensorsStackParamList } from "./types";
@@ -32,10 +34,12 @@ const navTheme = {
 };
 
 const stackScreenOptions = {
-    headerStyle: { backgroundColor: colors.bg },
-    headerTintColor: colors.amber,
-    headerTitleStyle: { color: colors.textPrimary },
-    contentStyle: { backgroundColor: colors.bg },
+    headerStyle: { backgroundColor: colors.sensorBg },
+    headerTintColor: colors.crtGreen,
+    headerTitle: ({ children }: { children: string }) => (
+        <Text accessibilityRole="header" style={{ ...controlText, color: colors.crtGreen, fontSize: 17 }}>{children}</Text>
+    ),
+    contentStyle: { backgroundColor: colors.sensorBg },
 };
 
 function SensorsNavigator() {

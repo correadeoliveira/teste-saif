@@ -1,7 +1,7 @@
 @font-face {
-  font-family: "Manrope";
+  font-family: "JetBrains Mono";
   font-style: normal;
-  font-weight: 400 800;
+  font-weight: 400 700;
   font-display: swap;
-  src: url("../assets/fonts/manrope-latin-variable.woff2") format("woff2");
+  src: url("../assets/fonts/jetbrains-mono-latin-variable.woff2") format("woff2");
 }

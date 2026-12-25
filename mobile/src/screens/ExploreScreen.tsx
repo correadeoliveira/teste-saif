@@ -118,7 +118,7 @@ export function ExploreScreen() {
             {state === "failed" ? <>
                 <MapScreen />
                 <View style={styles.retry}>
-                    <ActionButton variant="primary" icon="refresh" label="Reabrir mapa de risco" onPress={() => {
+                    <ActionButton variant="map" icon="refresh" label="Reabrir mapa de risco" onPress={() => {
                         setAttempt((n) => n + 1);
                         setState("starting");
                     }} />
@@ -160,6 +160,6 @@ const styles = StyleSheet.create({
     header: {
         flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "space-between",
         minHeight: 52, paddingHorizontal: 16, paddingVertical: 3,
-        borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
+        borderBottomWidth: 1, borderColor: colors.line,
     },
 });

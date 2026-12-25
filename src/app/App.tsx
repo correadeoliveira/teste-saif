@@ -78,12 +78,12 @@ export default function App() {
       </main>
       {!embedded && <nav data-bottom-nav aria-label="Principal">
         {tabs.map(({ id, label, icon: Icon }) =>
-          <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>
+          <button key={id} aria-label={label} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>
             <Icon size={21} aria-hidden />{label}
           </button>)}
       </nav>}
       {questionnaire && <Questionnaire active={!embedded || tab === "stats"} onComplete={() => setQuestionnaire(false)} />}
-      <template id="manrope-license">{fontLicense}</template>
+      <template id="jetbrains-mono-license">{fontLicense}</template>
     </div>
   );
 }

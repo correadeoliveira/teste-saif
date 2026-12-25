@@ -3,6 +3,7 @@ import { Platform, StyleSheet, Text, View } from "react-native";
 import MapView, { Heatmap, PROVIDER_DEFAULT } from "react-native-maps";
 
 import { colors } from "../theme/colors";
+import { controlText, mono } from "../theme/typography";
 import { loadHeatmap, type HeatmapPayload } from "../services/heatmap";
 import { getMonitorMode, subscribeMonitorMode, type MonitorMode } from "../services/zoneMonitor";
 import { subscribeZone } from "../services/zoneEngine";
@@ -38,7 +39,7 @@ export function MapScreen() {
 
     const currentZone = monitor === "off" ? null : zone;
     const level = currentZone?.level ?? "unknown";
-    const zoneColor = level === "unknown" ? colors.textDim : colors.threat[level];
+    const zoneColor = level === "unknown" ? colors.amberDim : colors.threat[level];
 
     return (
         <View style={styles.root}>
@@ -61,10 +62,10 @@ export function MapScreen() {
                         opacity={0.85}
                         gradient={{
                             colors: [
-                                "rgba(255,195,75,0)",
-                                "rgba(255,195,75,0.35)",
-                                "rgba(255,147,77,0.75)",
-                                "rgba(255,119,119,0.95)",
+                                "rgba(255,203,0,0)",
+                                "rgba(255,203,0,0.35)",
+                                "rgba(255,122,26,0.75)",
+                                "rgba(255,34,0,0.95)",
                             ],
                             startPoints: [0.0, 0.25, 0.6, 0.95],
                             colorMapSize: 256,
@@ -92,9 +93,9 @@ export function MapScreen() {
 const DARK_MAP_STYLE = [
     { elementType: "geometry", stylers: [{ color: colors.bgSoft }] },
     { elementType: "labels.text.stroke", stylers: [{ color: colors.bg }] },
-    { elementType: "labels.text.fill",   stylers: [{ color: colors.textDim }] },
+    { elementType: "labels.text.fill",   stylers: [{ color: colors.amberDim }] },
     { featureType: "road",   stylers: [{ color: colors.line }] },
-    { featureType: "water",  stylers: [{ color: "#091218" }] },
+    { featureType: "water",  stylers: [{ color: colors.bg }] },
     { featureType: "poi",    stylers: [{ visibility: "off" }] },
     { featureType: "transit",stylers: [{ visibility: "off" }] },
 ];
@@ -103,6 +104,6 @@ const styles = StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.bg },
     map: { flex: 1 },
     hud: { paddingHorizontal: 16, paddingTop: 12, gap: 4 },
-    hudTitle: { color: colors.textPrimary, fontSize: 17, fontWeight: "600" },
-    hudLine: { color: colors.textDim, fontSize: 14, fontVariant: ["tabular-nums"] },
+    hudTitle: { ...controlText, color: colors.amber, fontSize: 16, fontWeight: "700" },
+    hudLine: { fontFamily: mono, color: colors.amberDim, fontSize: 13 },
 });

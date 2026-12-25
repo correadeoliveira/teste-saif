@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, RotateCcw } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 
 const CRIMES = { furto: "Furto", roubo: "Roubo", outros: "Outros" };
 const TIMES = { manha: "Manhã", tarde: "Tarde", noite: "Noite", madrugada: "Madrugada" };
@@ -48,13 +48,13 @@ export function MapFilterControls({ activeTypes, setActiveTypes, activeTimes, se
       <div>
         {Object.entries(labels).map(([key, label]) => {
           const on = selected.has(key);
-          return <button key={key} type="button" aria-pressed={on} disabled={on && selected.size === 1}
+          return <button key={key} type="button" aria-label={label} aria-pressed={on} disabled={on && selected.size === 1}
             onClick={() => {
               const next = new Set(selected);
               if (on) next.delete(key); else next.add(key);
               update(next);
             }}>
-            {on && <Check size={15} aria-hidden />} {label}
+            <span aria-hidden>{on ? "◆" : "◇"}</span> {label}
           </button>;
         })}
       </div>
@@ -69,7 +69,7 @@ export function MapFilterControls({ activeTypes, setActiveTypes, activeTimes, se
         setActiveTypes(new Set(Object.keys(CRIMES)));
         setActiveTimes(new Set(Object.keys(TIMES)));
       }}><RotateCcw size={16} /> Redefinir</button>
-      <button type="button" className="primary-action" onClick={save}>Salvar filtros</button>
+      <button type="button" className="primary-action" aria-label="Salvar filtros" onClick={save}>Salvar filtros</button>
     </div>
     <span role="status">{error ? "Não foi possível salvar neste aparelho." : saved === signature ? "Filtros salvos" : ""}</span>
   </div>;
