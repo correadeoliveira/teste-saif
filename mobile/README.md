@@ -71,9 +71,9 @@ começam a funcionar em primeiro plano. A leitura continua ao trocar de aba.
 
 | Aba | O que fazer |
 |-----|-------------|
-| **Mapa** | Toque em **GPS** para centralizar sua posição sobre o KDE. Use a legenda, as seis camadas, os filtros, a consulta por toque e **PÂNICO**. |
-| **Pontos** | Consulte locais de exemplo e pontos locais. Use **Usar localização** para ordenar por distância. |
-| **Stats** | Confira a base SSP-SP, os filtros e o questionário opcional. |
+| **Mapa** | Use a mira para centralizar o GPS, escolha uma camada e toque numa região. **Traçar rota** abre a seleção de saída e destino. |
+| **Apoio** | Busque delegacias, serviços de urgência e pontos da sessão. Use **Usar localização** para ordenar por distância. |
+| **Dados** | Confira a base SSP-SP, os filtros e o questionário opcional. |
 | **Sensores** | Acompanhe frequência, cobertura do giroscópio, movimento e calibração. Pause ou retome a análise e gerencie a memória local. |
 
 **Calibração automática**
@@ -245,12 +245,12 @@ mobile/
 ├── assets/                    # ícones, splash, behavior/motion_model.json
 └── src/
     ├── theme/colors.ts
-    ├── navigation/            # Mapa, Pontos, Stats e Sensores (stack IMU)
+    ├── navigation/            # Mapa, Apoio, Dados e Sensores (stack IMU)
     ├── services/              # location, heatmap, crimes, zone, supabase, sensors
     ├── tasks/locationTask.ts  # background GPS (EAS)
     ├── hooks/useSensorStream.ts
     ├── screens/               # Map, Sensors hub, SensorTest, Collecting, Result, ...
-    └── components/            # Crt, PanicButton
+    └── components/            # Controls, LiveMotion, PanicButton
 ```
 
 ## Fontes do mapa e de zona
@@ -259,23 +259,24 @@ mobile/
 ou exportar, o Metro executa [o empacotador do mapa](../tools/build-mobile-map.mjs).
 Ele inclui as fatias do KDE, o resumo, a identificação da publicação e os
 [cadastros e dados de circulação](../shared/mobility/README.md).
-Reinicie o Metro após atualizar a web ou os dados. As imagens das ruas,
-as fontes externas e o cálculo das rotas requerem internet.
+Reinicie o Metro após atualizar a web ou os dados. O mapa usa a fonte
+JetBrains Mono embutida. As imagens das ruas e o cálculo das rotas requerem internet.
 
-Escolha um distrito no cabeçalho ou toque em **SP** para ver o município.
-Alterne entre **HEAT** (BOs em âmbar e vermelho), **LUZ** (postes cadastrados
-em violeta) e **FLUXO** (movimentação em verde). O toque em uma área abre
+Escolha um distrito no canto superior ou toque no ícone de enquadramento para ver o município.
+Alterne entre **Risco** (BOs em âmbar e vermelho), **Luz** (postes cadastrados
+em violeta) e **Pedestres** (movimentação em verde). O toque em uma área abre
 a leitura da camada ativa. **Zonas** mostra estimativas de partidas e
 chegadas a pé da OD 2023/24 por km² em dia útil. O menu de período filtra
 por faixas de seis horas. **Pontes** e **Estações** mostram contagens
-de 2026. Use a lista para ir direto ao lugar pesquisado. Em **BUS**, aproxime
+de 2026. Use a lista para ir direto ao lugar pesquisado. Com **Paradas de ônibus** ativado, aproxime
 o mapa para consultar as paradas em áreas densas.
-**GPS** centraliza a posição e mostra a precisão disponível. A posição expira
-em até um minuto sem atualização. Em **Pontos**, a localização depende de um
+O botão de mira centraliza a posição e mostra a precisão disponível. A posição expira
+em até um minuto sem atualização. Em **Apoio**, a localização depende de um
 toque separado. O compartilhamento de respostas do questionário só ocorre ao
 pedir a exportação.
 
-Em **ROTAS**, marque a saída e o destino. Uma posição recente habilita
+Em **Traçar rota**, marque a saída e o destino. É possível consultar **Apoio**
+ou **Dados** e voltar ao mapa com os pontos ainda selecionados. Uma posição recente habilita
 **Usar GPS como saída**. Confira ou ajuste a hora de saída em São Paulo.
 **Calcular a pé** envia os dois pontos ao [servidor público da FOSSGIS](https://routing.openstreetmap.de/about.html),
 que registra a consulta. Se faltar alternativa, pode haver uma segunda

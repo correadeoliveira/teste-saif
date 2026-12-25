@@ -55,7 +55,7 @@ O pipeline Python publica o heatmap e o resumo depois de validar os
 artefatos. Os clientes web compartilham o loader em `shared/web/` e exibem
 a fatia carregada. No Expo, **Mapa** reúne o KDE, o GPS e a zona de risco.
 O Metro inclui os dados publicados ao iniciar. A mesma barra dá acesso a
-**Pontos**, **Stats** e **Sensores**. A análise de movimento começa ao abrir
+**Apoio**, **Dados** e **Sensores**. A análise de movimento começa ao abrir
 o app e continua entre abas. Na versão própria para iPhone, **Aprender em
 segundo plano** permite incorporar intervalos de acelerômetro coletados
 pelo iOS enquanto outros apps estão abertos. O sistema controla os prazos
@@ -78,7 +78,7 @@ abril de 2026. O heatmap mostra incidência relativa no município de São Paulo
 O [guia das camadas urbanas](shared/mobility/README.md) descreve o recorte,
 os 96 distritos, a iluminação, as paradas, os pontos de apoio, as viagens
 a pé da Pesquisa OD, as contagens de 2026 em pontes e estações e as rotas a pé. Consulte a [avaliação temporal](pipeline/README.md)
-e a [referência visual CRT](DESIGN.md).
+e o [guia da interface CRT](DESIGN.md).
 
 ## Qualidade
 
