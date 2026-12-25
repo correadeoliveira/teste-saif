@@ -3,20 +3,6 @@ import L from './leafletSetup.js';
 export const number = value => value.toLocaleString('pt-BR');
 export const date = iso => iso.split('-').reverse().join('/');
 
-export function addPoint(map, layer, center, color, radius, title, details) {
-    const pin = L.circleMarker(center, {
-        radius, color: '#0a0800', weight: 1, fillColor: color, fillOpacity: 0.96,
-        bubblingMouseEvents: false,
-    }).addTo(layer);
-    // Os nomes vêm do cadastro do município ou do usuário. Nunca interprete HTML.
-    // O popup é independente do marcador. O pan automático pode renovar
-    // a camada visível antes que o usuário consiga ler os detalhes.
-    pin.on('click', () => {
-        if (map.hasLayer(pin)) showReading(map, layer, center, title, details);
-    });
-    return pin;
-}
-
 export function showReading(map, layer, center, title, details) {
     const body = document.createElement('div');
     for (const text of [title, ...details]) {
@@ -72,10 +58,5 @@ export class ViewportLayer {
         this.layer.popup?.remove();
         this.layer.clearLayers().remove();
         this.notify(null);
-    }
-
-    status(text, truncated, zoom) {
-        this.notify({ text, action: truncated ? 'Aproximar' : null,
-            run: () => this.map.setZoom(Math.max(zoom, this.map.getZoom() + 1), { animate: false }) });
     }
 }

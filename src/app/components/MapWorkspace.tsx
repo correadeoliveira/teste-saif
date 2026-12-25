@@ -96,7 +96,8 @@ export function MapWorkspace({ visible, activeLayers, setActiveLayers, filters, 
   }, []);
   const walking = activeLayers.has("routes");
   const support = !walking && activeLayers.has("safe") ? notices.safe : null;
-  const inspecting = !!support && selectedSites.length > 0;
+  const bus = !walking && activeLayers.has("bus") ? notices.bus : null;
+  const inspecting = !!(support || bus?.groups) && selectedSites.length > 0;
   const surface = surfaces.find(item => activeLayers.has(item.id));
   const filtered = filters.activeTimes.size < 4 || filters.activeTypes.size < 3;
 
@@ -117,7 +118,7 @@ export function MapWorkspace({ visible, activeLayers, setActiveLayers, filters, 
     const next = new Set(activeLayers);
     if (next.has(id)) next.delete(id);
     else {
-      if (id === "safe") map?.getMap().closePopup();
+      if (id === "safe" || id === "bus") map?.getMap().closePopup();
       if (surfaces.some(item => item.id === id)) surfaces.forEach(item => next.delete(item.id));
       next.add(id);
     }
@@ -147,7 +148,7 @@ export function MapWorkspace({ visible, activeLayers, setActiveLayers, filters, 
       </div>
       <div className="overlays">
         <h2>Mostrar no mapa</h2>
-        {overlays.map(({ id, name, icon: Icon }) => <button key={id} aria-label={name} aria-pressed={activeLayers.has(id)}
+        {overlays.map(({ id, name, icon: Icon }) => <button key={id} data-layer={id} aria-label={name} aria-pressed={activeLayers.has(id)}
           title={name} onClick={() => toggle(id)}><Icon size={21} /><span>{name}</span><i aria-hidden /></button>)}
       </div>
       <div className="map-sheet" data-layers>
@@ -162,7 +163,7 @@ export function MapWorkspace({ visible, activeLayers, setActiveLayers, filters, 
           </div>
         </>}
         <div key={walking ? "walk" : surface?.id ?? "off"} className="readings">
-          {map && support && <SupportLayer map={map.getMap()} sites={support} selection={selectedSites}
+          {map && (support || bus?.groups) && <SupportLayer map={map.getMap()} sites={support} bus={bus} selection={selectedSites}
             onSelect={setSelectedSites} fix={position.fix} onRoute={site => {
               map.routeManager.show(site);
               toggle("routes");
@@ -170,7 +171,7 @@ export function MapWorkspace({ visible, activeLayers, setActiveLayers, filters, 
           {!walking && !inspecting && surface?.id === "heat" && <RiskKey slice={slice} />}
           {!walking && !surface && !activeLayers.size && <p className="status-line">Escolha uma camada para explorar o mapa.</p>}
           {!inspecting && <MapDetails notices={notices} fix={position.fix} map={map} />}
-          {!walking && !support && surface?.id === "heat" && <p className="map-hint">
+          {!walking && !support && !bus && surface?.id === "heat" && <p className="map-hint">
             Toque no mapa para consultar a concentração de BOs de celulares da SSP-SP perto de um ponto.
           </p>}
         </div>

@@ -8,6 +8,20 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def move_map(page, action):
+    page.evaluate("""() => {
+        window.zoomFinished = new Promise(resolve => {
+            const timer = setTimeout(() => resolve(false), 5000);
+            document.addEventListener("map:moved", () => {
+                clearTimeout(timer);
+                resolve(true);
+            }, {once: true});
+        });
+    }""")
+    action()
+    assert page.evaluate("window.zoomFinished")
+
+
 def exercise_heat_zoom(page):
     # A tela de 390 pt abre no zoom 11. Mantenha a câmera na mesma região
     # central e confira os pixels do mapa embarcado a cada aproximação.
@@ -16,17 +30,7 @@ def exercise_heat_zoom(page):
     coverage = {}
     opacity = {}
     for zoom in range(12, 17):
-        page.evaluate("""() => {
-            window.zoomFinished = new Promise(resolve => {
-                const timer = setTimeout(() => resolve(false), 5000);
-                document.addEventListener("map:moved", () => {
-                    clearTimeout(timer);
-                    resolve(true);
-                }, {once: true});
-            });
-        }""")
-        area.press("NumpadAdd")
-        assert page.evaluate("window.zoomFinished"), zoom
+        move_map(page, lambda: area.press("NumpadAdd"))
         coverage[zoom], opacity[zoom] = canvas.evaluate("""canvas => {
             const {width, height} = canvas;
             const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data;
@@ -291,9 +295,63 @@ def exercise(browser):
     assert key["y"] + key["height"] <= 458
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     expect(page.locator(".leaflet-popup-content")).to_have_count(0)
+    exercise_bus_stops(page)
     exercise_support(page)
     assert not errors, errors
     page.close()
+
+
+def accessible_pin(pins, *, min_count=1, max_count=None):
+    # Os controles cobrem parte do mapa. Procure um alvo com o centro livre para toque.
+    expect(pins.first).to_be_attached()
+    index = pins.evaluate_all("""(pins, [min, max]) => pins.findIndex(pin => {
+        const count = Number(pin.dataset.count || 1);
+        if (count < min || (max !== null && count > max)) return false;
+        const box = pin.getBoundingClientRect();
+        return pin.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    })""", [min_count, max_count])
+    assert index >= 0, f"Nenhum marcador acessível para {pins}"
+    return pins.nth(index)
+
+
+def exercise_bus_stops(page):
+    page.set_viewport_size({"width": 390, "height": 650})
+    page.reload()
+    expect(page.locator('[data-heatmap-source="real"]')).to_be_visible()
+    toggle = page.get_by_role("button", name="Paradas de ônibus", exact=True)
+    toggle.tap()
+    pins = page.locator('.support-pin[data-kind="bus"]')
+    group = accessible_pin(pins, min_count=9)
+    expect(group.locator("svg").first).to_be_visible()
+    expect(group.locator("svg use")).to_have_attribute("href", "#saifen-bus-front")
+    box = group.bounding_box()
+    assert box["width"] >= 44 and box["height"] >= 44
+    move_map(page, group.tap)
+    card = page.locator(".support-card")
+    expect(card).to_be_hidden()
+    expect(page.locator(".leaflet-popup-content")).to_have_count(0)
+
+    # Volte à mesma posição de teste independentemente do grupo escolhido.
+    page.get_by_role("button", name="Centralizar na minha posição").tap()
+    expect(page.locator(".saifen-position")).to_be_visible()
+    move_map(page, lambda: page.locator("#map").press("NumpadAdd"))
+    stop = accessible_pin(pins, max_count=8)
+    count = int(stop.get_attribute("data-count") or 1)
+    stop.tap()
+    if count > 1:
+        choices = card.locator(".support-choice")
+        expect(choices).to_have_count(count)
+        choices.first.tap()
+    expect(card).to_contain_text("Parada de ônibus")
+    assert card.locator("h3").inner_text().strip()
+    expect(card).to_contain_text("Código")
+    expect(card).to_contain_text("GeoSampa")
+    expect(page.locator(".leaflet-popup-content")).to_have_count(0)
+    expect(card.get_by_role("button", name="Traçar rota até aqui")).to_be_visible()
+    card.get_by_role("button", name="Fechar detalhes").tap()
+    expect(card).to_be_hidden()
+    toggle.tap()
+    expect(pins).to_have_count(0)
 
 
 def exercise_support(page):
@@ -311,16 +369,6 @@ def exercise_support(page):
 
     def button(name):
         return page.get_by_role("button", name=name, exact=True)
-
-    def accessible_pin(pins):
-        # Os controles cobrem parte do mapa. Procure um alvo com o centro livre para toque.
-        expect(pins.first).to_be_attached()
-        index = pins.evaluate_all("""pins => pins.findIndex(pin => {
-            const box = pin.getBoundingClientRect();
-            return pin.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
-        })""")
-        assert index >= 0, f"Nenhum marcador acessível para {pins}"
-        return pins.nth(index)
 
     area = page.locator("#map")
     support = button("Pontos de apoio")

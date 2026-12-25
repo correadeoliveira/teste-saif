@@ -1,6 +1,6 @@
 .map-workspace {
   flex: 1; min-width: 0; position: relative; overflow: hidden;
-  --gap: 14px; --button: 46px; container-type: size;
+  --gap: 14px; --button: 46px; --bus: #79d5fe; container-type: size;
 }
 .map-workspace[aria-hidden=true] { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
 .map-canvas { position: absolute; inset: 0 0 98px; background: #000c01; }
@@ -100,7 +100,7 @@
 [data-layer=heat] { --accent: var(--gold); }
 [data-layer=luz], [data-info=luz] { --accent: #c0adff; }
 [data-layer=flow], [data-info=flow] { --accent: var(--mint); }
-[data-info=bus] { --accent: #79d5fe; }
+[data-info=bus] { --accent: var(--bus); }
 .surfaces button[aria-pressed=true] {
   color: var(--accent); border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 9%, var(--ink));

@@ -2,6 +2,7 @@ import { Cross, Pill, Shield, ShoppingCart } from "lucide-react";
 
 export type Place = { name: string; lat: number; lng: number };
 export type SupportPoint = Place & { type: string; id?: string; address?: string | null };
+export type PointGroup = { center: { lat: number; lng: number }; points: SupportPoint[] };
 
 export const categories = [
   { name: "Delegacias", label: "Delegacia", icon: Shield, types: ["delegacia", "del"] },

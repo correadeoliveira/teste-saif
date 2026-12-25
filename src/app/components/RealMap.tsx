@@ -57,7 +57,7 @@ export function RealMap({
     map.map.getContainer().classList.toggle("has-map-details", ["safe", "bus", "routes"].some(id => activeLayers.has(id)));
     map.showHeatmap(activeLayers.has("heat"));
     map.markerManager.showSafePoints(activeLayers.has("safe"));
-    map.markerManager.showTransport(activeLayers.has("bus"));
+    map.markerManager.showTransport(activeLayers.has("bus") && !activeLayers.has("routes"));
     if (activeLayers.has("luz")) map.lightingLayer.show();
     else map.lightingLayer.hide();
     if (activeLayers.has("flow")) map.flowLayer.show();

@@ -268,8 +268,13 @@ em violeta) e **Pedestres** (movimentação em verde). O toque em uma área abre
 a leitura da camada ativa. **Zonas** mostra estimativas de partidas e
 chegadas a pé da OD 2023/24 por km² em dia útil. O menu de período filtra
 por faixas de seis horas. **Pontes** e **Estações** mostram contagens
-de 2026. Use a lista para ir direto ao lugar pesquisado. Com **Paradas de ônibus** ativado, aproxime
-o mapa para consultar as paradas em áreas densas.
+de 2026. Use a lista para ir direto ao lugar pesquisado.
+
+Em **Paradas de ônibus**, o ícone azul marca uma parada cadastrada no GeoSampa.
+O número no canto indica quantas paradas estão agrupadas. Toque no grupo para
+aproximar o mapa ou escolher uma parada pelo nome e código. Na ficha, use
+**Traçar rota até aqui** para chegar a pé. O cadastro não inclui horários de chegada.
+
 O botão de mira centraliza a posição e mostra a precisão disponível. A posição expira
 em até um minuto sem atualização. Em **Apoio**, a localização depende de um
 toque separado. O compartilhamento de respostas do questionário só ocorre ao

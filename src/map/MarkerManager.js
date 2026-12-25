@@ -1,5 +1,6 @@
 import { supportPoints } from './city.js';
-import { addPoint, date, number, ViewportLayer } from './ViewportLayer.js';
+import { expandBusGroup, groupSupportPoints } from './supportGroups.js';
+import { number, ViewportLayer } from './ViewportLayer.js';
 
 class Stops extends ViewportLayer {
     constructor(map, notify) {
@@ -7,16 +8,24 @@ class Stops extends ViewportLayer {
     }
 
     render(bounds) {
-        this.layer.clearLayers();
-        const points = this.data.points.filter(([lat, lng]) =>
+        const zoom = this.map.getZoom();
+        const stops = this.data.points.filter(([lat, lng]) =>
             lat >= bounds.getSouth() && lat <= bounds.getNorth() &&
-            lng >= bounds.getWest() && lng <= bounds.getEast());
-        const truncated = points.length > 400;
-        this.status(number(points.length) + ' paradas · GeoSampa ' + date(this.data.meta.accessed), truncated, 15);
-        if (truncated) return;
-        for (const [lat, lng, id, name] of points) {
-            addPoint(this.map, this.layer, [lat, lng], '#63caff', 6, 'Parada ' + id, [name, 'Ônibus · GeoSampa']);
-        }
+            lng >= bounds.getWest() && lng <= bounds.getEast()
+        ).map(([lat, lng, id, name]) => ({ lat, lng, id, name, type: 'bus' }));
+
+        // Leave space for the count at city scale. Only mount a marker per group.
+        const spacing = Math.max(48, Math.min(80, 48 + (16 - zoom) * 7));
+        const groups = groupSupportPoints(stops, stop => this.map.project(stop, zoom), spacing);
+        const dense = groups.some(group => expandBusGroup(group.points, zoom, this.map.getMaxZoom()));
+        this.notify({
+            groups, accessed: this.data.meta.accessed,
+            text: number(stops.length) + (stops.length === 1 ? ' parada' : ' paradas'),
+            note: !stops.length ? 'Nenhuma parada nesta área.' : dense ?
+                'O número indica paradas por grupo.' : 'Toque no ônibus para consultar a parada.',
+            action: dense ? 'Aproximar' : null,
+            run: () => this.map.setZoom(Math.max(15, zoom + 1), { animate: false }),
+        });
     }
 }
 

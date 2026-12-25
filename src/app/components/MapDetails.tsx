@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState } from "react";
 import { embedded, sendToApp, type MapFix } from "../nativeMap";
 import type { CrimeMap } from "../../map/CrimeMap.js";
-import type { SupportPoint } from "../support";
+import type { PointGroup, SupportPoint } from "../support";
 import { RAMPS } from "../../map/heatZones.js";
 
 type Mode = "zones" | "stations" | "bridges";
@@ -28,7 +28,10 @@ type Walk = { selected: number; destination?: string | null; error?: string; bus
   departure: number; options: Option[]; recommended: number; reason: keyof typeof reasons;
   sources?: { from: string; to: string; lightDate: string; year: number };
 } };
-export type Notices = Partial<Record<"luz" | "bus" | "flow", Notice | null> & { routes: Walk | null; safe: SupportPoint[] | null }>;
+export type Notices = Partial<Record<"luz" | "flow", Notice | null> & {
+  routes: Walk | null; safe: SupportPoint[] | null;
+  bus: (Notice & { groups?: PointGroup[]; accessed?: string }) | null;
+}>;
 
 export function Source({ href, children }: { href: string; children: string }) {
   return <a href={href} target="_blank" rel="noopener noreferrer" onClick={event => {
@@ -184,7 +187,10 @@ export function MapDetails({ notices, map, fix }: {
             {row.note && <small>{row.note}</small>}
             </div>;
           })}
-          {rows.some(id => id !== "flow") && <small>Prefeitura de São Paulo · GeoSampa · <Source href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</Source></small>}
+          {rows.some(id => id !== "flow") && <small>
+            {notices.bus?.accessed ? "GeoSampa · Paradas em " + date(notices.bus.accessed) : "Prefeitura de São Paulo · GeoSampa"}
+            {" · "}<Source href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</Source>
+          </small>}
         </section>}
     </div>
   );
