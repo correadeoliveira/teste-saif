@@ -1,0 +1,82 @@
+lines,code,name
+1,JAB,Jabaquara
+1,CON,Conceição
+1,JUD,São Judas
+1,SAU,Saúde
+1,ARV,Praça da Árvore
+1,SCZ,Santa Cruz
+1,VMN,Vila Mariana
+1 2,ANR,Ana Rosa
+1 2,PSO,Paraíso
+1,VGO,Vergueiro
+1,JQM,São Joaquim
+1,LIB,Japão-Liberdade
+1 3,PSE,Sé
+1,BTO,São Bento
+1,LUZ,Luz
+1,TRD,Tiradentes
+1,PPQ,Armênia
+1,TTE,Portuguesa-Tietê
+1,CDU,Carandiru
+1,SAN,Santana
+1,JPA,Ayrton Senna-Jardim São Paulo
+1,PIG,Parada Inglesa
+1,TUC,Tucuruvi
+2,VPT,Vila Prudente
+2,TTI,Tamanduateí
+2,SAC,Sacomã
+2,AIP,Alto do Ipiranga
+2,IMG,Santos-Imigrantes
+2,CKB,Chácara Klabin
+2,BGD,Brigadeiro
+2,TRI,Trianon-Masp
+2,CNS,Consolação
+2,CLI,Clínicas
+2,SUM,Santuário Nossa Senhora de Fátima-Sumaré
+2,VMD,Vila Madalena
+3,ITQ,Corinthians-Itaquera
+3,ART,Artur Alvim
+3,PCA,Patriarca
+3,VPA,Guilhermina-Esperança
+3,VTD,Vila Matilde
+3,PEN,Penha
+3,CAR,Carrão
+3,TAT,Tatuapé
+3,BEL,Belém
+3,BRE,Bresser-Mooca
+3,BAS,Brás
+3,PDS,Pedro II
+3,GBU,Anhangabaú
+3,REP,República
+3,CEC,Santa Cecília
+3,DEO,Marechal Deodoro
+3,BFU,Palmeiras-Barra Funda
+15,VPM,Vila Prudente
+15,ORT,Oratório
+15,SLU,São Lucas
+15,CAD,Camilo Haddad
+15,VTL,Vila Tolstói
+15,VUN,Vila União
+15,JPL,Jardim Planalto
+15,SAP,Sapopemba
+15,FJT,Fazenda da Juta
+15,MAT,São Mateus
+15,IGT,Jardim Colonial
+10 11,Palmeiras-Barra Funda,Palmeiras-Barra Funda
+10 11,Luz,Luz
+10 11 12,Brás,Brás
+10,Juventus-Mooca,Mooca
+10,Ipiranga,Ipiranga
+10,Tamanduateí,Tamanduateí
+11 12,Tatuapé,Tatuapé
+11,Corinthians-Itaquera,Corinthians-Itaquera
+11,Dom Bosco,Dom Bosco
+11,José Bonifácio,José Bonifácio
+11,Guaianases,Guaianases
+12 13,Engº. Goulart,Engenheiro Goulart
+12,USP Leste,USP Leste
+12,Comendador Ermelino,Comendador Ermelino
+12,São Miguel Paulista,São Miguel Paulista
+12,Jardim Helena-Vila Mara,Jardim Helena-Vila Mara
+12,Itaim Paulista,Itaim Paulista
+12,Jardim Romano,Jardim Romano
