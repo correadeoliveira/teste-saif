@@ -46,7 +46,10 @@ mudança no ZIP interrompe a publicação para revisão do dicionário.
 1. Nas zonas `Zonas_2023`, a capital corresponde a `NumeroMuni = 36`.
    O gerador usa a área publicada em `Area_ha_2`, convertida para km².
 2. No banco `Banco2023_divulgacao_190225.dbf`, seleciona `MODOPRIN = 17`
-   conforme o dicionário `Layout_BD_OD2023_190225.xlsx`. Soma `FE_VIA` por
+   conforme o dicionário `Layout_BD_OD2023_190225.xlsx`. Exige também
+   `MODO1…MODO4 = (17, 0, 0, 0)` para cada viagem selecionada. Assim, um
+   trajeto misto com carro, ônibus ou outro modo interrompe a publicação
+   se tiver sido classificado como exclusivamente a pé. Soma `FE_VIA` por
    origem (`ZONA_O`, `H_SAIDA`) e destino (`ZONA_D`, `H_CHEG`) separadamente.
    Cada ponta dentro do município é válida, inclusive em viagem intermunicipal.
 3. Compara as 686 somas diárias com a coluna **A pé** das tabelas oficiais

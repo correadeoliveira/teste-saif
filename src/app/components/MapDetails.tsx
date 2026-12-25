@@ -82,7 +82,7 @@ function WalkingPanel({ walk, map, fix }: { walk: Walk; map: CrimeMap; fix?: Map
           <b>{route.meanDensity == null ? "Sem dados" :
             route.meanDensity.toLocaleString("pt-BR", { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + " / 1"}</b>
           <span>Luz cadastrada a até 35 m</span><b>{percent(route.lighting)}</b>
-          <span>Fluxo em pontes · {sources.year}</span><b>{route.passages === null ? "Sem medição" :
+          <span>Pedestres em pontes · {sources.year}</span><b>{route.passages === null ? "Sem medição" :
             Math.round(route.passages).toLocaleString("pt-BR") + "/h em " + distance(route.flowMeters)}</b>
         </div>}
         <details key={active}>
@@ -165,7 +165,7 @@ export function MapDetails({ notices, map, fix }: {
           {rows.map(id => {
             const row = notices[id]!;
             return <div key={id} data-info={id}><div className="map-info-row">
-              <span role="status"><b>{NAMES[id]}</b> {row.text}</span>
+              <span role="status"><b>{row.mode === "stations" ? "PASSAGEIROS" : row.mode ? "PEDESTRES" : NAMES[id]}</b> {row.text}</span>
               {row.action && <button onClick={row.run}>{row.action}</button>}
             </div>
             {row.note && (id === "luz" || id === "flow") && <>

@@ -17,7 +17,18 @@ DEST = Path(__file__).resolve().parents[2] / "shared/mobility/walk_od.json"
 ZONES = "Site_190225/002_Site Metro Mapas_190225/Shape/Zonas_2023"
 TRIPS = "Site_190225/Banco2023_divulgacao_190225.dbf"
 TABLES = "Site_190225/Tabelas_Site_OD2023_REV_190225.xlsx"
-FIELDS = ["MODOPRIN", "ZONA_O", "ZONA_D", "FE_VIA", "H_SAIDA", "H_CHEG", "DIA_SEM"]
+WALKING = 17
+TRIP_MODES = ("MODO1", "MODO2", "MODO3", "MODO4")
+FIELDS = [
+    "MODOPRIN",
+    *TRIP_MODES,
+    "ZONA_O",
+    "ZONA_D",
+    "FE_VIA",
+    "H_SAIDA",
+    "H_CHEG",
+    "DIA_SEM",
+]
 
 
 @dataclass
@@ -40,8 +51,12 @@ def aggregate(records, zone_ids):
     counts = {zone: [Counts() for _ in range(5)] for zone in zone_ids}
     samples = 0
     for trip in records:
-        if trip["MODOPRIN"] != 17:
+        if trip["MODOPRIN"] != WALKING:
             continue
+        # A viagem deve ter sido toda a pé. Não publicar um trecho de acesso
+        # a um carro, trem ou ônibus como se fosse uma caminhada completa.
+        if tuple(trip[field] for field in TRIP_MODES) != (WALKING, 0, 0, 0):
+            raise ValueError("Viagem classificada a pé com etapas incompatíveis na OD.")
         weight = trip["FE_VIA"]
         if (
             not weight
@@ -191,6 +206,7 @@ def build(path):
         "sha256": SHA256,
         "survey": ["2023-08", "2024-05"],
         "revision": "2025-02-19",
+        "kind": "walking_trip_ends",
         "periodStartHours": [0, 6, 12, 18],
         "unit": "Partidas e chegadas de viagens a pé por km² em dia útil",
         "samples": samples,

@@ -10,10 +10,22 @@ export function observation(zone, windowIndex = 0) {
     return reading?.samples >= MIN_TRIPS ? reading : null;
 }
 
+// Both the map and the walking router consume the same published sources.
+// An unlabelled or vehicle-count dataset must never act as pedestrian traffic.
+export function pedestrianSites(data) {
+    if (data?.meta?.kind !== 'pedestrian_crossings' || !Array.isArray(data.sites)) {
+        throw new Error('Esperadas contagens de pedestres.');
+    }
+    return data.sites;
+}
+
 // Keep the per-zone geometry and its envelope together for inexpensive
 // viewport and route queries. Multipolygons and interior rings use even-odd.
-export function indexZones(zones) {
-    return zones.map(zone => {
+export function indexZones(data) {
+    if (data?.meta?.kind !== 'walking_trip_ends' || !Array.isArray(data.zones)) {
+        throw new Error('Esperadas viagens exclusivamente a pé.');
+    }
+    return data.zones.map(zone => {
         let north = -90, south = 90, east = -180, west = 180;
         for (const ring of zone.rings) {
             for (const [lat, lng] of ring) {

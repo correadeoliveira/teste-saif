@@ -8,6 +8,10 @@ from tools.walk_od import build
 
 TRIP = {
     "MODOPRIN": 17,
+    "MODO1": 17,
+    "MODO2": 0,
+    "MODO3": 0,
+    "MODO4": 0,
     "ZONA_O": 1,
     "ZONA_D": 1,
     "H_SAIDA": 6,
@@ -46,6 +50,19 @@ class WalkingTripsTest(unittest.TestCase):
         self.assertEqual(zones[1][4], build.Counts(0, 70.5, 2))
         self.assertEqual(zones[2][3], build.Counts(35.25, 0, 1))
 
+    def test_motorized_and_mixed_trips_are_not_walks(self):
+        # O modo principal exclui os outros meios, mesmo com acesso a pé.
+        other_modes = [dict(TRIP, MODOPRIN=i, MODO2=i) for i in range(1, 17)]
+        self.assertEqual(
+            build.aggregate([TRIP, *other_modes], {1}), build.aggregate([TRIP], {1})
+        )
+        for field in build.TRIP_MODES:
+            with (
+                self.subTest(field=field),
+                self.assertRaisesRegex(ValueError, "etapas"),
+            ):
+                build.aggregate([dict(TRIP, **{field: 9})], {1})
+
     def test_bad_weights_times_zones_and_changed_source_fail_closed(self):
         for field, value in [
             ("FE_VIA", 0),
@@ -64,6 +81,7 @@ class WalkingTripsTest(unittest.TestCase):
     def test_published_coverage_estimates_and_rings(self):
         result = json.loads(build.DEST.read_text(encoding="utf-8"))
         meta, zones = result["meta"], result["zones"]
+        self.assertEqual(meta["kind"], "walking_trip_ends")
         self.assertEqual(meta["sha256"], build.SHA256)
         self.assertEqual(meta["periodStartHours"], [0, 6, 12, 18])
         self.assertEqual(meta["samples"], 20091)

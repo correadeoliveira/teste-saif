@@ -1,7 +1,7 @@
 import L from './leafletSetup.js';
 import { HeatCanvas } from './HeatLayer.js';
 import { date, number, showReading, ViewportLayer } from './ViewportLayer.js';
-import { indexZones, observation, paintWalkingZones, WINDOWS, zoneAt } from './walkingZones.js';
+import { indexZones, observation, paintWalkingZones, pedestrianSites, WINDOWS, zoneAt } from './walkingZones.js';
 
 async function loadFlow() {
     const [od, stations, counts] = await Promise.all([
@@ -10,9 +10,9 @@ async function loadFlow() {
         import('../../shared/mobility/counts_sp.json'),
     ]);
     return {
-        zones: indexZones(od.default.zones),
+        zones: indexZones(od.default),
         stations: stations.default.stations,
-        bridges: counts.default.sites,
+        bridges: pedestrianSites(counts.default),
     };
 }
 
@@ -26,6 +26,12 @@ export class FlowLayer extends ViewportLayer {
         this.surface = new HeatCanvas('flow', frame => this.paint(frame));
         this.mode = 'zones';
         this.period = 0;
+    }
+
+    hide() {
+        super.hide();
+        // Station entries are an optional passenger view. Reopen on walking data.
+        if (this.mode === 'stations') this.mode = 'zones';
     }
 
     value(site) {
@@ -71,10 +77,10 @@ export class FlowLayer extends ViewportLayer {
             const measured = this.data.zones.filter(item => observation(item.zone, this.period));
             const covered = measured.length;
             this.notify({ ...common, periods: WINDOWS,
-                text: 'A pé · OD 2023/24 · ' + covered + '/' + this.data.zones.length + ' zonas',
+                text: 'OD 2023/24 · ' + covered + '/' + this.data.zones.length + ' zonas',
                 note: covered > 0 && covered < 10 ?
                     'Contorno das zonas com amostra suficiente. Partidas e chegadas por km² em dia útil.' :
-                    'Partidas e chegadas por km² em dia útil. Sem cor onde a amostra é insuficiente.',
+                    'Viagens a pé em dia útil · partidas e chegadas por km². Sem cor onde faltam dados.',
                 action: covered > 0 && covered < 10 ? 'Ver áreas' : null,
                 run: () => this.map.fitBounds(L.latLngBounds(measured.flatMap(({ zone }) => zone.rings.flat())),
                     { paddingTopLeft: [18, 96], paddingBottomRight: [18, 222], animate: false }),
@@ -88,7 +94,7 @@ export class FlowLayer extends ViewportLayer {
             ...common, periods: stations ? null : shifts,
             text: stations ? 'Metrô e CPTM · out–nov/2026' : 'Ciclocidade · abr–mai/2026',
             note: stations ? 'Entradas por dia, incluindo transferências. Sem contagem de rua.' :
-                'Passagens de pedestres em três horas.',
+                'Pedestres contados na travessia durante três horas.',
             sites: sites.map(p => p.name + ' · ' + (stations ? p.operator + ' · ' : '') + number(this.value(p))),
             inspect: index => {
                 const site = sites[index];
@@ -107,7 +113,7 @@ export class FlowLayer extends ViewportLayer {
             number(site.daily) + ' entradas/dia em média, incluindo transferências.',
             'Demanda na estação. Sem medição das calçadas.',
         ] : [
-            'Ciclocidade · ' + date(site.date),
+            'Pedestres · Ciclocidade · ' + date(site.date),
             '07–10h · ' + number(site.morning) + ' passagens',
             '17–20h · ' + number(site.evening) + ' passagens',
         ];
@@ -121,7 +127,7 @@ export class FlowLayer extends ViewportLayer {
             const mark = observation(zone, this.period);
             showReading(this.map, this.layer, at, zone ? zone.name + ' · zona ' + zone.id : 'Fora da pesquisa',
                 mark ? [
-                    'OD 2023/24 · ' + WINDOWS[this.period],
+                    'A pé · OD 2023/24 · ' + WINDOWS[this.period],
                     number(mark.departures) + ' partidas · ' + number(mark.arrivals) + ' chegadas',
                     number(Math.round(mark.density)) + ' por km² · ' + number(mark.samples) + ' viagens na amostra',
                     'Estimativa por zona em dia útil. Sem contagem nesta rua.',

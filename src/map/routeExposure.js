@@ -1,6 +1,6 @@
 import { queryLighting } from '../../shared/web/lighting.js';
 import { riskCuts } from '../../shared/web/risk.js';
-import { indexZones, observation, zoneAt } from './walkingZones.js';
+import { indexZones, observation, pedestrianSites, zoneAt } from './walkingZones.js';
 import { densityField } from './densityField.js';
 
 // Local metric projection for the municipality of São Paulo. Distances shown
@@ -55,8 +55,9 @@ export function lampLookup(data) {
 }
 
 export function pedestrianLookup(survey) {
+    const sites = pedestrianSites(survey);
     const { morningStart, eveningStart, durationMinutes } = survey.meta;
-    const axes = survey.sites.flatMap(site => site.axes.flatMap(line =>
+    const axes = sites.flatMap(site => site.axes.flatMap(line =>
         segments(line).map(axis => ({ axis, site }))));
     return (point, direction, minutes) => {
         const slot = minutes >= morningStart && minutes < morningStart + durationMinutes ? 'morning' :
@@ -82,7 +83,7 @@ export function pedestrianLookup(survey) {
 export function routeContext({ grid, general, lights, survey, stops, zones }) {
     const cuts = riskCuts(general.points);
     const density = densityField(grid, general);
-    const index = zones && indexZones(zones.zones);
+    const index = zones && indexZones(zones);
     return {
         density, high: cuts.p90, lamp: lampLookup(lights), passages: pedestrianLookup(survey),
         // Zone-wide trip ends are context only, never a street-safety bonus.

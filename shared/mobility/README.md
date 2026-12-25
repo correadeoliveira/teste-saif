@@ -17,6 +17,12 @@ movimento ou ocorrências.
 | FLUXO · Estações | [Metrô e CPTM](STATION_FLOW.md), novembro e outubro de 2026, respectivamente | 80 pares de estação e operadora. Média de entradas por dia com transferências. |
 | ROTAS | [OSRM da FOSSGIS](https://routing.openstreetmap.de/about.html) com [dados do OpenStreetMap](https://www.openstreetmap.org/copyright) | Percursos a pé pela malha viária. O SAIFEN compara as opções no aparelho usando incidência de BOs, luz cadastrada e fluxo observado. |
 
+**FLUXO** abre com dados de **PEDESTRES**. A visão **Zonas** aceita só
+viagens inteiramente a pé (`walking_trip_ends`). **Pontes** usa somente
+as colunas de pedestres (`pedestrian_crossings`). A visão **Estações**
+identifica **PASSAGEIROS** separadamente e só aparece quando selecionada.
+O volume de carros não entra nos mapas nem no cálculo de exposição.
+
 Em **HEAT**, **LUZ** e **FLUXO** há uma superfície ativa por vez. As escalas
 são independentes e o toque exibe a leitura do local. A pesquisa OD é
 representada por área, sem inventar pontos intermediários ou trajetos.

@@ -45,7 +45,11 @@ def source(name: str, directory: Path | None) -> bytes:
 
 
 def read_counts(raw: bytes) -> dict:
-    rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
+    reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
+    required = {"pedestre_total", "pedestre_sentido1", "pedestre_sentido2"}
+    if not required.issubset(reader.fieldnames or ()):
+        raise ValueError("Faltam as colunas de pedestres da Ciclocidade.")
+    rows = list(reader)
     # O CSV termina com uma linha de totais, sem código ou data de medição.
     if not rows or rows[-1]["codigo_local"] or rows[-1]["pedestre_total"] != "8999":
         raise ValueError("Total geral divergente do relatório.")
@@ -128,6 +132,7 @@ def build(counts: dict, locations: dict) -> dict:
     return {
         "meta": {
             "source": "Ciclocidade",
+            "kind": "pedestrian_crossings",
             "year": 2026,
             "url": CATALOG,
             "data": FOLDER,

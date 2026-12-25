@@ -6,7 +6,8 @@ import { paintZones, RAMPS } from '../../src/map/heatZones.js';
 import { activityTone, indexZones, observation, zoneAt } from '../../src/map/walkingZones.js';
 
 const load = name => JSON.parse(readFileSync(new URL('../../shared/mobility/' + name + '.json', import.meta.url)));
-const { zones } = load('walk_od');
+const walking = load('walk_od');
+const { zones } = walking;
 
 test('a grade visível contém todas as posições ILUME sem o corte dos antigos marcadores', () => {
     const inventory = load('lighting');
@@ -20,7 +21,7 @@ test('a cobertura da OD distingue dia, janelas de seis horas e ausência de amos
     const covered = [0, 1, 2, 3, 4].map(period => zones.filter(z => observation(z, period)));
     assert.deepEqual(covered.map(set => set.length), [330, 2, 308, 314, 197]);
     assert.equal(new Set(covered[0].map(z => z.district)).size, 95);
-    const index = indexZones(zones);
+    const index = indexZones(walking);
     const se = zoneAt(index, -23.5505, -46.6333);
     assert.equal(se.name, 'Sé');
     assert.ok(observation(se).density > 0);
@@ -37,7 +38,7 @@ test('o índice consulta o polígono correto e exclui anéis internos', () => {
     const outer = [[0, 0], [0, 4], [4, 4], [4, 0], [0, 0]];
     const inner = [[1, 1], [1, 2], [2, 2], [2, 1], [1, 1]];
     const zone = { rings: [outer, inner] };
-    const index = indexZones([zone]);
+    const index = indexZones({ meta: walking.meta, zones: [zone] });
     assert.equal(zoneAt(index, 3, 2), zone);
     assert.equal(zoneAt(index, 1.5, 1.5), undefined);
 });

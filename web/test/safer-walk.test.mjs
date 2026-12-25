@@ -84,6 +84,16 @@ test('sem cobertura não recomenda, e exclui laços, duplicatas e desvios excess
     assert.equal(compareWalks([direct, direct, loop, excessive], context, 0).reason, 'single');
 });
 
+test('as rotas recusam contagens de veículos, passageiros ou fontes sem identificação', () => {
+    const inputs = { grid, general, survey, lights: json('../../shared/mobility/lighting'),
+        stops: json('../../shared/mobility/bus') };
+    for (const kind of ['cars', 'station_entries', undefined]) {
+        const meta = { ...survey.meta, kind };
+        assert.throws(() => pedestrianLookup({ ...survey, meta }), /pedestres/);
+        assert.throws(() => routeContext({ ...inputs, zones: { meta, zones: [] } }), /a pé/);
+    }
+});
+
 test('contagens de 2026 só valem no eixo e turno medidos, sem imputar a rua transversal', () => {
     const first = survey.sites[0];
     const [[a, b]] = first.axes;

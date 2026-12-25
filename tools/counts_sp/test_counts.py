@@ -30,6 +30,16 @@ class CountTest(unittest.TestCase):
             counts["P0"], {"date": "2026-04-30", "morning": 233, "evening": 302}
         )
 
+    def test_vehicle_columns_never_contribute_to_pedestrian_totals(self):
+        original = csv_sample()
+        lines = original.splitlines()
+        mixed = b"\n".join(
+            [lines[0] + b",carros", *(row + b",9999" for row in lines[1:])]
+        )
+        self.assertEqual(read_counts(mixed), read_counts(original))
+        with self.assertRaisesRegex(ValueError, "pedestres"):
+            read_counts(original.replace(b"pedestre_", b"veiculo_"))
+
     def test_invalid_rows_never_change_coverage_or_totals(self):
         data = csv_sample()
         for bad in (
