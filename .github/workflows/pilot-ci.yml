@@ -1,0 +1,43 @@
+name: SAIFEN · piloto isolado
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  emulators:
+    # Private runner minutes can be billable. The same gate runs via npm run pilot:check.
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Install tooling without project or billing credentials
+        run: |
+          npm ci --no-fund --no-audit
+          npm --prefix mobile ci --ignore-scripts --no-fund --no-audit
+          npm --prefix src/pilot install --ignore-scripts --no-package-lock --no-fund --no-audit
+          npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-package-lock --no-fund --no-audit firebase-tools@16.0.1
+          echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
+          python -m pip install playwright==1.60.0
+          python -m playwright install --with-deps chromium webkit
+      - name: Unit tests
+        run: |
+          npm test
+          npm --prefix mobile test
+      - name: Test identity, authorization, encrypted sync and deletion
+        run: npm run pilot:check

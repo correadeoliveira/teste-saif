@@ -6,6 +6,8 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite",
+    "pilot": "python3 tools/pilot/run.py",
+    "pilot:check": "python3 tools/pilot/run.py --check",
     "preview": "vite preview",
     "train": "bash tools/run-pipeline.sh",
     "train:force": "bash tools/run-pipeline.sh --force",
