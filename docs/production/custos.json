@@ -1,0 +1,49 @@
+{
+  "moeda": "BRL",
+  "data": "2026-12-25",
+  "orcamento": 0,
+  "unidade": "sessão fria",
+  "cenarios": {
+    "Piloto": 3100,
+    "Rajada": 3300,
+    "Expansão": 9300
+  },
+  "opcoes": {
+    "Firebase Spark sem billing": {
+      "regiao": "São Paulo (Firestore), EUA (Auth), global (Hosting)",
+      "fonte": "https://firebase.google.com/pricing",
+      "itens": {
+        "Authentication padrão": {
+          "fixo": 0
+        },
+        "Firestore Standard": {
+          "fixo": 0
+        },
+        "Hosting clássico": {
+          "fixo": 0
+        },
+        "Processamento no aparelho e CI local": {
+          "fixo": 0
+        }
+      },
+      "inviavel": {
+        "Rajada": "300 cargas frias em um dia com limite interno de 1,5 MB por carga, acima de 360 MB/dia.",
+        "Expansão": "13,95 GB e 450 MB/dia no orçamento conservador."
+      }
+    },
+    "Login Apple com nova adesão individual": {
+      "regiao": "Brasil",
+      "fonte": "https://developer.apple.com/support/enrollment/",
+      "itens": {
+        "Adesão anual rateada em reais": {
+          "fixo": null
+        }
+      },
+      "inviavel": {
+        "Piloto": "Anuidade incompatível com teto zero",
+        "Rajada": "Exige anuidade",
+        "Expansão": "Exige anuidade"
+      }
+    }
+  }
+}

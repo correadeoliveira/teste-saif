@@ -10,6 +10,12 @@ data/raw/*.xlsx  →  pipeline (Python)  →  shared/heatmaps/*.json
                      supabase/ (PostGIS, opcional: RPC + pânico)
 ```
 
+## Piloto com conta
+
+A consulta de pontos de apoio é preventiva. A sincronização exige convite. Para testar, use os emuladores com dados fictícios e siga o [guia do piloto](docs/production/operacao.md).
+
+A entrada web isolada em [`src/pilot`](src/pilot/) reúne cadastro e login por e-mail e Google, mapa de apoio de São Paulo e sincronização do resumo cifrado de movimento e preferências. O comando `npm run pilot` usa emuladores locais, onde também é possível simular Apple. A Apple fica desligada no pacote de lançamento. Confira os [pré-requisitos, limites e testes](docs/production/README.md) antes de rodar. A instalação Expo, o build web habitual e as migrações existentes continuam separados.
+
 ## Layout
 
 | Pasta | Papel |
