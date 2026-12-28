@@ -1,5 +1,6 @@
 """Smoke test the Vite preview and standalone web client with fixture network responses."""
 
+import argparse
 import os
 import subprocess
 import time
@@ -87,12 +88,13 @@ def smoke(browser, base):
     for available in (True, False):
         page = browser.new_page()
         pending_summaries = []
-        page.route(
-            "**/*",
-            lambda route: route_fixture(route, base, available, pending_summaries),
-        )
+
+        def handle_route(route, _request, *, current=available, pending=pending_summaries):
+            route_fixture(route, base, current, pending)
+
+        page.route("**/*", handle_route)
         errors = []
-        page.on("pageerror", lambda error: errors.append(error.stack or str(error)))
+        page.on("pageerror", lambda error, errors=errors: errors.append(error.stack or str(error)))
         page.goto(base)
         expected_source = "real" if available else ("mock" if urlsplit(base).path == "/web/" else "unavailable")
         indicator = page.locator(f'[data-heatmap-source="{expected_source}"]')
@@ -341,7 +343,7 @@ def smoke_recovered_map_controls(browser, base):
     page.close()
 
 
-def main():
+def main(develop=None):
     apps = (
         (["node", "tools/serve-web.mjs", "8031"], "http://127.0.0.1:8031/web/"),
         # Development uses a separate allowlist for the mobility JSON modules.
@@ -362,6 +364,15 @@ def main():
     )
     executable_path = os.getenv("SAIFEN_CHROMIUM")
     with sync_playwright() as pw:
+        if develop:
+            browser = pw.chromium.launch(executable_path=executable_path)
+            try:
+                smoke(browser, develop)
+                smoke_recovered_map_controls(browser, develop)
+                print(f"Web smoke OK: {develop}")
+            finally:
+                browser.close()
+            return
         browser = pw.chromium.launch(
             executable_path=executable_path, args=["--enable-unsafe-swiftshader"]
         )
@@ -377,4 +388,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--develop", choices=["http://127.0.0.1:5174/"])
+    main(parser.parse_args().develop)

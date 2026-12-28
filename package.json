@@ -6,6 +6,10 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite",
+    "dev:local": "node tools/develop.mjs web",
+    "dev:iphone": "node tools/develop.mjs iphone",
+    "dev:check": "node tools/develop.mjs check",
+    "dev:ui": "node tools/develop.mjs ui",
     "pilot": "python3 tools/pilot/run.py",
     "pilot:check": "python3 tools/pilot/run.py --check",
     "preview": "vite preview",

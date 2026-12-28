@@ -2,6 +2,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { newUuid } from "./sessionStore";
+import { storageKey } from "./development";
 import { getSupabaseClient, isSupabaseConfigured, withNetworkTimeout } from "./supabase";
 import { logOperation } from "./telemetry";
 
@@ -29,9 +30,9 @@ type QueuedPanic = {
     retry_at_ms?: number;
 };
 
-const QUEUE_KEY = "saifen.panic.queue";
-const DEVICE_KEY = "saifen.panic.device";
-const LEGACY_PROFILE_KEY = "saifen.profile";
+const QUEUE_KEY = storageKey("saifen.panic.queue");
+const DEVICE_KEY = storageKey("saifen.panic.device");
+const LEGACY_PROFILE_KEY = storageKey("saifen.profile");
 const INITIAL_RETRY_MS = 5_000;
 const MAX_RETRY_MS = 120_000;
 const REPORT_INTERVAL_SECONDS = 120; // report_crime limit per device

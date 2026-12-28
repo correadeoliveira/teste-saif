@@ -5,6 +5,7 @@ import { usableFix, type Coords } from "./location";
 import { notifyCriticalZone } from "./notifications";
 import { getSupabaseClient, withNetworkTimeout } from "./supabase";
 import { logOperation } from "./telemetry";
+import { storageKey } from "./development";
 import {
     classifyHotspotDensity,
     classifyZone,
@@ -15,7 +16,7 @@ import {
 } from "./zone";
 
 const ZONE_MAX_AGE_MS = 60_000;
-const ALERT_KEY = "saifen.zone.last-alert";
+const ALERT_KEY = storageKey("saifen.zone.last-alert");
 let snapshot: ZoneSnapshot | null = null;
 let lastAlert: ZoneSnapshot | null | undefined;
 let latestFix = 0;
@@ -51,7 +52,7 @@ export function subscribeZone(listener: (s: ZoneSnapshot | null) => void): () =>
 async function loadLastAlert(): Promise<ZoneSnapshot | null> {
     try {
         // Old snapshots described the latest GPS reading, not a delivered alert.
-        await AsyncStorage.removeItem("saifen.zone.snapshot");
+        await AsyncStorage.removeItem(storageKey("saifen.zone.snapshot"));
         const raw = await AsyncStorage.getItem(ALERT_KEY);
         if (!raw) return null;
         const parsed = JSON.parse(raw) as ZoneSnapshot;

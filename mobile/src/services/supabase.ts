@@ -8,6 +8,7 @@
 import "react-native-url-polyfill/auto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import Constants from "expo-constants";
+import { localDevelopment } from "./development";
 
 /** Bound mobile network work even when the radio stays connected without internet. */
 export async function withNetworkTimeout<T>(
@@ -29,6 +30,7 @@ type Env = {
 };
 
 function readEnv(): Env {
+    if (localDevelopment) return {};
     return {
         SUPABASE_URL:
             process.env.EXPO_PUBLIC_SUPABASE_URL ||

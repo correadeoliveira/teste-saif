@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { env, getSupabaseClient, withNetworkTimeout } from "./supabase";
 import { logOperation } from "./telemetry";
+import { storageKey } from "./development";
 import { kdeCuts, type ZoneCuts } from "./zone";
 
 export type HeatPoint = [lat: number, lng: number, weight: number];
@@ -23,7 +24,7 @@ export type HeatmapPayload = {
     points: HeatPoint[];
 };
 
-const HOTSPOTS_KEY = "saifen.hotspots.v3";
+const HOTSPOTS_KEY = storageKey("saifen.hotspots.v3");
 const pending = new Map<CrimeType, Promise<HeatmapPayload>>();
 let generalGrid: HotspotGrid | undefined;
 let bundledGrid: HotspotGrid | undefined;

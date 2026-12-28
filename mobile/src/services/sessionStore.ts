@@ -7,8 +7,9 @@ import type { ImuSample, MotionLabel, SessionLabel, SessionMeta } from "./types"
 import { TARGET_HZ } from "./types";
 import { summarizeImuCapture } from "./imuQuality";
 import { logImuCapture, logImuDiscard } from "./telemetry";
+import { localDevelopment, storageKey } from "./development";
 
-const SUBJECT_KEY = "saifen.subject_id";
+const SUBJECT_KEY = storageKey("saifen.subject_id");
 export const CAPTURE_RETENTION_DAYS = 30;
 const CAPTURE_RETENTION_MS = CAPTURE_RETENTION_DAYS * 86_400_000;
 const SAFE_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
@@ -17,7 +18,7 @@ let subjectRequest: Promise<string> | null = null;
 function rootDir(): string {
     const base = FileSystem.documentDirectory;
     if (!base) throw new Error("FileSystem.documentDirectory indisponível");
-    return `${base}behavior/`;
+    return `${base}${localDevelopment ? "behavior-dev" : "behavior"}/`;
 }
 
 export function getSubjectId(): Promise<string> {
