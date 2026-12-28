@@ -1,0 +1,13 @@
+{
+  "name": "saifen-pilot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.3"
+  },
+  "dependencies": {
+    "firebase": "13.5.1"
+  }
+}

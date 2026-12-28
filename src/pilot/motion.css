@@ -1,0 +1,121 @@
+.pilot-motion {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 1040px;
+    padding: clamp(14px, 3vw, 24px);
+    border: 1px solid var(--edge);
+    background: var(--panel);
+    color: var(--white);
+    font: 14px/1.55 "JetBrains Mono", monospace;
+}
+
+.pilot-motion .motion-head,
+.pilot-motion .motion-meter > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+}
+
+.pilot-motion h2 {
+    margin: 0;
+    font-size: 16px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--gold);
+}
+
+.pilot-motion p {
+    margin: 12px 0;
+    font: inherit;
+    max-width: 76ch;
+}
+
+.pilot-motion .motion-head span,
+.pilot-motion .motion-hint {
+    font-size: 13px;
+    color: var(--quiet);
+}
+
+.pilot-motion .motion-head [data-signal="true"] {
+    color: var(--mint);
+}
+
+.pilot-motion .motion-head span::before {
+    content: "";
+    display: inline-block;
+    width: .6em;
+    height: .6em;
+    margin-right: .6em;
+    background: currentColor;
+}
+
+.pilot-motion .motion-action {
+    min-height: 46px;
+    min-width: min(100%, 238px);
+    padding: 10px 16px;
+    border: 1px solid var(--gold);
+    border-radius: 2px;
+    background: var(--gold);
+    color: var(--ink);
+    font: 700 13px "JetBrains Mono", monospace;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    cursor: pointer;
+}
+
+.pilot-motion .motion-action:focus-visible {
+    outline: 2px solid var(--white);
+    outline-offset: 3px;
+}
+
+.pilot-motion .motion-action:disabled {
+    color: var(--quiet);
+    background: var(--ink);
+    border-color: var(--edge);
+    cursor: default;
+}
+
+.pilot-motion .motion-quality {
+    color: var(--mint);
+    font-size: 13px;
+}
+
+.pilot-motion .motion-progress {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 248px), 1fr));
+    gap: 16px 32px;
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--edge);
+}
+
+.pilot-motion .motion-meter strong {
+    font-size: 13px;
+    color: var(--gold);
+}
+
+.pilot-motion .motion-meter .motion-bars {
+    flex-wrap: nowrap;
+    gap: 3px;
+    margin-top: 6px;
+}
+
+.pilot-motion .motion-bars span {
+    flex: 1;
+    height: 8px;
+    background: var(--edge);
+}
+
+.pilot-motion .motion-bars [data-lit="true"] {
+    background: var(--gold);
+}
+
+.pilot-motion .motion-hint {
+    margin-bottom: 0;
+}
+
+@media (max-width: 600px) {
+    .pilot-motion .motion-action { width: 100%; }
+}

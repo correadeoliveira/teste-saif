@@ -1,0 +1,40 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider in ['password','google.com'];
+    }
+    function enabled(uid) {
+      let grant = get(/databases/$(db)/documents/members/$(uid)).data;
+      return grant.enabled == true && grant.until is timestamp && grant.until > request.time
+        && grant.until <= request.time + duration.value(30, 'd');
+    }
+    function valid() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['cipher','revision','day','writes','updated'])
+        && d.cipher is string && d.cipher.size() == 308
+        && d.cipher.matches('^[A-Za-z0-9+/]{308}$')
+        && d.updated == request.time && d.day is int
+        && d.day == int(request.time.toMillis() / 86400000)
+        && d.writes is int && d.writes >= 1 && d.writes <= 60
+        && d.revision is int && d.revision > 0 && d.revision <= 1000000;
+    }
+    match /profiles/{uid} {
+      allow get: if owner(uid) && enabled(uid);
+      allow create: if owner(uid) && enabled(uid) && valid()
+        && request.resource.data.revision == 1 && request.resource.data.writes == 1;
+      allow update: if owner(uid) && enabled(uid) && valid()
+        && request.time >= resource.data.updated + duration.value(60, 's')
+        && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.writes == (request.resource.data.day == resource.data.day
+          ? resource.data.writes + 1 : 1);
+      // Erasure also retires the grant. Resetting a profile must not reset its quota.
+      allow delete: if owner(uid) && !existsAfter(/databases/$(db)/documents/members/$(uid));
+    }
+    match /members/{uid} {
+      allow delete: if owner(uid) && !existsAfter(/databases/$(db)/documents/profiles/$(uid));
+    }
+  }
+}
