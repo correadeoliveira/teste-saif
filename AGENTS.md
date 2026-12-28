@@ -3,6 +3,13 @@
 > **Purpose:** índice operacional para coding agents neste monorepo (SAIFEN). Dados SSP-SP → pipeline Python local → heatmap estático → app só consome.
 > **Não treinar no app.** Treino é CLI.
 
+## Desenvolvimento com o Codex
+
+- Antes de editar, confira `git status -sb`. Trabalhe em `develop` no app completo. Preserve as alterações pendentes e os lockfiles do usuário. Não troque de branch às cegas com arquivos pendentes.
+- Use `npm run dev:local` para o mapa e `npm run dev:iphone` para Expo Go quando solicitado. Valide com `npm run dev:check` e, para mudanças visuais, `npm run dev:ui` com o servidor web ativo. Consulte [o fluxo local](docs/agents/development.md).
+- Peça aprovação antes de instalar software, configurar credenciais ou alterar segurança. Não use contas ou dados de produção em testes.
+- Separe desenvolvimento, integração em `main` e publicação. Commit, push, merge e deploy exigem solicitação compatível com cada etapa. O app completo e o piloto Firebase têm entradas e artefatos diferentes.
+
 ## Playbook principal
 
 Atualizar fonte, checar existência e regenerar heatmap no modelo vigente (**kde**):

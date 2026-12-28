@@ -10,6 +10,10 @@ data/raw/*.xlsx  →  pipeline (Python)  →  shared/heatmaps/*.json
                      supabase/ (PostGIS, opcional: RPC + pânico)
 ```
 
+## Desenvolvimento diário do app completo
+
+Na branch `develop`, rode `npm run dev:local` e abra [SAIFEN DEV](http://127.0.0.1:5174/). Para testar, use `npm run dev:check` e `npm run dev:ui` em outro terminal. Para o iPhone, use `npm run dev:iphone`. Veja [como trabalhar com o Codex e promover uma mudança](docs/agents/development.md).
+
 ## Piloto com conta
 
 A consulta de pontos de apoio é preventiva. A sincronização exige convite. Para testar, use os emuladores com dados fictícios e siga o [guia do piloto](docs/production/operacao.md).
